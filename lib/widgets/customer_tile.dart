@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../screens/customer_detail_screen.dart';
 
 class CustomerTile extends StatelessWidget {
   final String name;
@@ -28,6 +29,15 @@ class CustomerTile extends StatelessWidget {
           fontSize: 16,
         ),
       ),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                CustomerDetailScreen(name: name, amount: amount),
+          ),
+        );
+      },
     );
   }
 }
