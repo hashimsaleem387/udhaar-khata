@@ -1,30 +1,83 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_spacing.dart';
+import '../core/theme/app_text_styles.dart';
 import '../models/customer.dart';
+import '../services/database_service.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/summary_card.dart';
 
-// Fake data for now. Milestone 2 replaces it with data saved on the phone.
-const List<Customer> customers = [
-  Customer(id: '1', name: 'Zahid Khan', phone: '0300-1234567', balance: 12400),
-  Customer(id: '2', name: 'Mehr Bibi', phone: '0312-7654321', balance: 4567),
-  Customer(id: '3', name: 'Ali Raza', balance: 1500),
-  Customer(id: '4', name: 'Usman Shah', phone: '0333-1112223', balance: 980),
-  Customer(id: '5', name: 'Faizan Ahmed', balance: 650),
-  Customer(id: '6', name: 'Hamza Iqbal', phone: '0345-9998887', balance: 320),
-  Customer(id: '7', name: 'Malik Tariq', balance: 0),
-];
-
 /// The first screen: total udhaar at the top, list of customers below.
-class HomeScreen extends StatelessWidget {
+///
+/// It is a StatefulWidget because the list changes: it starts empty,
+/// then fills in when the customers are loaded from the database.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  /// Customers loaded from the database.
+  List<Customer> _customers = [];
+
+  /// True while we are still loading, to show a spinner.
+  bool _loading = true;
+
+  /// True if the database could not be read, to show a message.
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Load the saved customers once, when the screen opens.
+    _loadCustomers();
+  }
+
+  /// Reads all customers from the database and redraws the screen.
+  Future<void> _loadCustomers() async {
+    try {
+      final List<Customer> customers = await DatabaseService.instance
+          .getCustomers();
+      // The user may have left the screen while we were loading.
+      if (!mounted) return;
+      setState(() {
+        _customers = customers;
+        _loading = false;
+        _loadFailed = false;
+      });
+    } catch (error) {
+      // If the database can't be opened, show a message instead of
+      // crashing. `debugPrint` writes the real error to the console.
+      debugPrint('Could not load customers: $error');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
+    }
+  }
+
+  /// TEMPORARY (Milestone 2 only): adds a test customer so you can check
+  /// that data survives an app restart. Milestone 3 replaces this with a
+  /// real "Add customer" form.
+  Future<void> _addTestCustomer() async {
+    await DatabaseService.instance.insertCustomer(
+      Customer(
+        name: 'Test Customer ${_customers.length + 1}',
+        phone: '0300-1234567',
+        createdAt: DateTime.now(),
+      ),
+    );
+    await _loadCustomers();
+  }
 
   @override
   Widget build(BuildContext context) {
     // Add up every customer's balance. `fold` starts at 0 and adds
     // each customer's balance to the running sum.
-    final int total = customers.fold(0, (sum, c) => sum + c.balance);
+    final int total = _customers.fold(0, (sum, c) => sum + c.balance);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Udhaar Khata')),
@@ -35,16 +88,37 @@ class HomeScreen extends StatelessWidget {
             child: SummaryCard(total: total),
           ),
           // Expanded lets the list take all the space left below the card.
-          Expanded(
-            child: ListView.builder(
-              itemCount: customers.length,
-              itemBuilder: (context, index) {
-                return CustomerTile(customer: customers[index]);
-              },
-            ),
-          ),
+          Expanded(child: _buildList()),
         ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addTestCustomer,
+        icon: const Icon(Icons.add),
+        label: const Text('Test customer'),
+      ),
+    );
+  }
+
+  /// The part under the card: a spinner, an empty message, or the list.
+  Widget _buildList() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_loadFailed) {
+      return Center(
+        child: Text('Could not load customers', style: AppTextStyles.small),
+      );
+    }
+    if (_customers.isEmpty) {
+      return Center(
+        child: Text('No customers yet', style: AppTextStyles.small),
+      );
+    }
+    return ListView.builder(
+      itemCount: _customers.length,
+      itemBuilder: (context, index) {
+        return CustomerTile(customer: _customers[index]);
+      },
     );
   }
 }
