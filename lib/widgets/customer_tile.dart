@@ -15,10 +15,7 @@ class CustomerTile extends StatelessWidget {
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: AppColors.primaryLight,
-        child: Text(
-          name[0],
-          style: const TextStyle(color: AppColors.primary),
-        ),
+        child: Text(name[0], style: const TextStyle(color: AppColors.primary)),
       ),
       title: Text(name),
       trailing: Text(

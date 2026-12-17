@@ -50,13 +50,13 @@ class HomeScreen extends StatelessWidget {
           Expanded(
             child: ListView.builder(
               itemCount: customers.length,
-                          itemBuilder: (context, index) {
-                    final customer = customers[index];
-    return CustomerTile(
-    name: customer['name'],
-    amount: customer['udhaar'],
-    );
-    },
+              itemBuilder: (context, index) {
+                final customer = customers[index];
+                return CustomerTile(
+                  name: customer['name'],
+                  amount: customer['udhaar'],
+                );
+              },
             ),
           ),
         ],

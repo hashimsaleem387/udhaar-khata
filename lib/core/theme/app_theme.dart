@@ -29,14 +29,14 @@ class AppTheme {
   /// Shared by ElevatedButton and FilledButton: 56 px tall,
   /// radius 12, text 17 w600.
   static ButtonStyle get _mainButtonStyle => ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(
-          Size(_minTapTarget, _buttonHeight),
-        ),
-        shape: const WidgetStatePropertyAll(_roundedMd),
-        textStyle: WidgetStatePropertyAll(
-          GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w600),
-        ),
-      );
+    minimumSize: const WidgetStatePropertyAll(
+      Size(_minTapTarget, _buttonHeight),
+    ),
+    shape: const WidgetStatePropertyAll(_roundedMd),
+    textStyle: WidgetStatePropertyAll(
+      GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w600),
+    ),
+  );
 
   static ThemeData get light {
     final ColorScheme colorScheme = ColorScheme.fromSeed(
