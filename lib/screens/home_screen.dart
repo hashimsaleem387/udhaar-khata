@@ -6,6 +6,7 @@ import '../core/utils/customer_search.dart';
 import '../models/customer.dart';
 import '../services/database_service.dart';
 import '../widgets/customer_tile.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/search_field.dart';
 import '../widgets/summary_card.dart';
 import 'customer_detail_screen.dart';
@@ -165,10 +166,18 @@ class _HomeScreenState extends State<HomeScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_loadFailed) {
-      return _message('Could not load customers');
+      return const EmptyState(
+        icon: Icons.error_outline,
+        title: 'Could not load customers',
+        message: 'Close the app and open it again.',
+      );
     }
     if (_customers.isEmpty) {
-      return _message('No customers yet');
+      return const EmptyState(
+        icon: Icons.people_outline,
+        title: 'No customers yet',
+        message: 'Tap "Add customer" below to add your first customer.',
+      );
     }
 
     // Filter by the search text and put in the chosen order.
@@ -178,7 +187,11 @@ class _HomeScreenState extends State<HomeScreen> {
       sort: _sort,
     );
     if (shown.isEmpty) {
-      return _message('No customer named "${_query.trim()}"');
+      return EmptyState(
+        icon: Icons.search_off,
+        title: 'No customer named "${_query.trim()}"',
+        message: 'Check the spelling, or add them as a new customer.',
+      );
     }
 
     return Column(
@@ -216,20 +229,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  /// A grey message in the middle of the free space.
-  Widget _message(String text) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Text(
-          text,
-          style: AppTextStyles.small,
-          textAlign: TextAlign.center,
-        ),
-      ),
     );
   }
 }

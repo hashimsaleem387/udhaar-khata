@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
+import '../core/utils/money_format.dart';
 
 /// The card at the top of the home screen:
 /// "You will get Rs X" and "from N customers".
@@ -43,7 +44,7 @@ class SummaryCard extends StatelessWidget {
               ],
             ),
             Text(
-              'Rs $total',
+              formatRupees(total),
               style: AppTextStyles.amountLarge.copyWith(color: AppColors.gave),
             ),
           ],

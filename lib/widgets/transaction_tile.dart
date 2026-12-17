@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
+import '../core/utils/money_format.dart';
 import '../models/customer_transaction.dart';
 
 /// One row in a customer's history: type, date, note and amount.
@@ -43,7 +44,7 @@ class TransactionTile extends StatelessWidget {
       ),
       isThreeLine: note != null,
       trailing: Text(
-        'Rs ${transaction.amount}',
+        formatRupees(transaction.amount),
         style: AppTextStyles.amount.copyWith(color: color),
       ),
       onLongPress: onLongPress,

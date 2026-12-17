@@ -5,6 +5,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
+import '../core/utils/money_format.dart';
 import '../models/customer.dart';
 import '../models/customer_transaction.dart';
 import '../services/database_service.dart';
@@ -98,7 +99,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${widget.type.label}: Rs $amount saved')),
+        SnackBar(
+          content: Text('${widget.type.label}: ${formatRupees(amount)} saved'),
+        ),
       );
       Navigator.pop(context, true);
     } catch (error) {

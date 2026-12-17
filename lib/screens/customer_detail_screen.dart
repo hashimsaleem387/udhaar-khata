@@ -4,12 +4,14 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
+import '../core/utils/money_format.dart';
 import '../models/customer.dart';
 import '../models/customer_transaction.dart';
 import '../services/database_service.dart';
 import '../services/whatsapp_service.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/customer_avatar.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/transaction_tile.dart';
 import 'customer_form_screen.dart';
 import 'transaction_form_screen.dart';
@@ -125,7 +127,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       context,
       title: 'Delete entry?',
       message:
-          '${entry.type.label} of Rs ${entry.amount} on '
+          '${entry.type.label} of ${formatRupees(entry.amount)} on '
           '${formatDate(entry.date)}. This cannot be undone.',
       confirmText: 'Delete',
       isDanger: true,
@@ -152,7 +154,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       phone: phone,
       message: WhatsAppService.reminderMessage(
         name: _customer.name,
-        balanceText: 'Rs ${_customer.balance}',
+        balanceText: formatRupees(_customer.balance),
       ),
     );
     if (!opened) {
@@ -298,7 +300,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             // `.abs()` removes the minus sign: an advance of -200
             // is shown as "Rs 200" with the label "Advance".
             Text(
-              'Rs ${_customer.balance.abs()}',
+              formatRupees(_customer.balance.abs()),
               style: AppTextStyles.amountLarge.copyWith(color: balanceColor),
             ),
           ],
@@ -313,20 +315,17 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_loadFailed) {
-      return Center(
-        child: Text('Could not load history', style: AppTextStyles.small),
+      return const EmptyState(
+        icon: Icons.error_outline,
+        title: 'Could not load history',
+        message: 'Go back and open this customer again.',
       );
     }
     if (_transactions.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Text(
-            'No entries yet.\nUse the buttons below to add udhaar or a payment.',
-            style: AppTextStyles.small,
-            textAlign: TextAlign.center,
-          ),
-        ),
+      return const EmptyState(
+        icon: Icons.receipt_long,
+        title: 'No entries yet',
+        message: 'Use the buttons below to add udhaar or a payment.',
       );
     }
 
