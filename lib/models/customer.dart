@@ -22,6 +22,10 @@ class Customer {
   ///
   /// This is NOT saved in the database. It is calculated when the
   /// customers are loaded: all "udhaar given" minus all "payment received".
+  ///
+  /// - more than 0: the customer owes you (udhaar)
+  /// - 0: settled
+  /// - less than 0: the customer paid extra (advance), you owe them
   final int balance;
 
   const Customer({
@@ -41,6 +45,12 @@ class Customer {
 
   /// True when the customer owes nothing.
   bool get isSettled => balance == 0;
+
+  /// True when the customer owes you money (shown in red).
+  bool get owesMoney => balance > 0;
+
+  /// True when the customer paid more than they owed.
+  bool get hasAdvance => balance < 0;
 
   // ---- Converting to and from the database ----
   // The database only understands rows of "column name -> value", which

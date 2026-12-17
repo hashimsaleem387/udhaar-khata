@@ -84,9 +84,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Add up every customer's balance. `fold` starts at 0 and adds
-    // each customer's balance to the running sum.
-    final int total = _customers.fold(0, (sum, c) => sum + c.balance);
+    // Add up what customers owe you. `fold` starts at 0 and adds each
+    // balance to the running sum. Advances (negative balances) are
+    // skipped, so one customer's advance doesn't hide another's udhaar.
+    final int total = _customers.fold(
+      0,
+      (sum, c) => c.owesMoney ? sum + c.balance : sum,
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Udhaar Khata')),

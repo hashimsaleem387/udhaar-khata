@@ -2,6 +2,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/customer.dart';
+import '../models/customer_transaction.dart';
 
 /// Saves and loads everything on the phone itself, so the app works
 /// offline and nothing is lost when the app is closed.
@@ -157,5 +158,32 @@ class DatabaseService {
       [name, exceptId ?? -1],
     );
     return (Sqflite.firstIntValue(rows) ?? 0) > 0;
+  }
+
+  // ---------------- Transactions ----------------
+
+  /// Loads one customer's entries, newest first.
+  /// Entries on the same day are ordered by id (the one added last first).
+  Future<List<CustomerTransaction>> getTransactions(int customerId) async {
+    final Database db = await database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'transactions',
+      where: 'customer_id = ?',
+      whereArgs: [customerId],
+      orderBy: 'date DESC, id DESC',
+    );
+    return rows.map(CustomerTransaction.fromMap).toList();
+  }
+
+  /// Saves a new udhaar or payment and returns its new id.
+  Future<int> insertTransaction(CustomerTransaction transaction) async {
+    final Database db = await database;
+    return db.insert('transactions', transaction.toMap());
+  }
+
+  /// Deletes one entry (e.g. one typed by mistake).
+  Future<void> deleteTransaction(int id) async {
+    final Database db = await database;
+    await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
 }

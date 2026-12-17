@@ -30,10 +30,11 @@ class CustomerTile extends StatelessWidget {
       // Only show the phone line if the customer has a phone number.
       subtitle: phone == null ? null : Text(phone, style: AppTextStyles.small),
       trailing: Text(
-        'Rs ${customer.balance}',
-        // Green when settled (owes nothing), red when they owe money.
+        // `.abs()` hides the minus sign of an advance (-200 -> 200).
+        'Rs ${customer.balance.abs()}',
+        // Red when they owe you; green when settled or paid in advance.
         style: AppTextStyles.amount.copyWith(
-          color: customer.isSettled ? AppColors.got : AppColors.gave,
+          color: customer.owesMoney ? AppColors.gave : AppColors.got,
         ),
       ),
       onTap: onTap,
