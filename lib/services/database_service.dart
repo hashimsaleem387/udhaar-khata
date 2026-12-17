@@ -81,30 +81,81 @@ class DatabaseService {
 
   // ---------------- Customers ----------------
 
-  /// Loads all customers, A to Z, each with their balance calculated
+  /// Builds the SQL that reads customers with their balance calculated
   /// from their transactions (udhaar given minus payments received).
-  Future<List<Customer>> getCustomers() async {
-    final Database db = await database;
-
-    // LEFT JOIN keeps customers who have no transactions yet;
-    // COALESCE turns their empty sum into 0.
-    final List<Map<String, Object?>> rows = await db.rawQuery('''
+  /// `where` is optional: e.g. 'WHERE c.id = ?' to read just one.
+  ///
+  /// LEFT JOIN keeps customers who have no transactions yet;
+  /// COALESCE turns their empty sum into 0.
+  static String _customerQuery({String where = ''}) {
+    return '''
       SELECT c.id, c.name, c.phone, c.created_at,
              COALESCE(SUM(CASE WHEN t.type = 'gave' THEN t.amount
                                ELSE -t.amount END), 0) AS balance
       FROM customers c
       LEFT JOIN transactions t ON t.customer_id = c.id
+      $where
       GROUP BY c.id
       ORDER BY c.name COLLATE NOCASE
-    ''');
+    ''';
+  }
 
+  /// Loads all customers, A to Z, each with their balance.
+  Future<List<Customer>> getCustomers() async {
+    final Database db = await database;
+    final List<Map<String, Object?>> rows = await db.rawQuery(_customerQuery());
     // Turn every database row into a Customer object.
     return rows.map(Customer.fromMap).toList();
+  }
+
+  /// Loads one customer by id, with their balance.
+  /// Returns null if that customer no longer exists.
+  Future<Customer?> getCustomer(int id) async {
+    final Database db = await database;
+    // `?` is filled with `id` by sqflite. Never paste values into SQL
+    // yourself: this keeps names like O'Brien from breaking the query.
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      _customerQuery(where: 'WHERE c.id = ?'),
+      [id],
+    );
+    return rows.isEmpty ? null : Customer.fromMap(rows.first);
   }
 
   /// Saves a new customer and returns the id the database gave it.
   Future<int> insertCustomer(Customer customer) async {
     final Database db = await database;
     return db.insert('customers', customer.toMap());
+  }
+
+  /// Saves changes to an existing customer (name and phone).
+  Future<void> updateCustomer(Customer customer) async {
+    final Database db = await database;
+    await db.update(
+      'customers',
+      customer.toMap(),
+      where: 'id = ?',
+      whereArgs: [customer.id],
+    );
+  }
+
+  /// Deletes a customer. Their transactions are deleted automatically
+  /// by the database (ON DELETE CASCADE).
+  Future<void> deleteCustomer(int id) async {
+    final Database db = await database;
+    await db.delete('customers', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// True if another customer already has this name.
+  /// Capitals don't matter: "zahid khan" matches "Zahid Khan".
+  /// When editing, pass `exceptId` so the customer doesn't match itself.
+  Future<bool> customerNameExists(String name, {int? exceptId}) async {
+    final Database db = await database;
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT COUNT(*) FROM customers '
+      'WHERE name = ? COLLATE NOCASE AND id != ?',
+      // -1 is never a real id, so with no exceptId nothing is skipped.
+      [name, exceptId ?? -1],
+    );
+    return (Sqflite.firstIntValue(rows) ?? 0) > 0;
   }
 }

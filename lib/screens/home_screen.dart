@@ -6,6 +6,8 @@ import '../models/customer.dart';
 import '../services/database_service.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/summary_card.dart';
+import 'customer_detail_screen.dart';
+import 'customer_form_screen.dart';
 
 /// The first screen: total udhaar at the top, list of customers below.
 ///
@@ -59,15 +61,22 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// TEMPORARY (Milestone 2 only): adds a test customer so you can check
-  /// that data survives an app restart. Milestone 3 replaces this with a
-  /// real "Add customer" form.
-  Future<void> _addTestCustomer() async {
-    await DatabaseService.instance.insertCustomer(
-      Customer(
-        name: 'Test Customer ${_customers.length + 1}',
-        phone: '0300-1234567',
-        createdAt: DateTime.now(),
+  /// Opens the empty form. If a customer was saved, reload the list.
+  Future<void> _openAddCustomer() async {
+    final bool? saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (context) => const CustomerFormScreen()),
+    );
+    if (saved == true) await _loadCustomers();
+  }
+
+  /// Opens a customer's detail screen. They may edit or delete the
+  /// customer there, so always reload when coming back.
+  Future<void> _openCustomer(Customer customer) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CustomerDetailScreen(customer: customer),
       ),
     );
     await _loadCustomers();
@@ -92,9 +101,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addTestCustomer,
-        icon: const Icon(Icons.add),
-        label: const Text('Test customer'),
+        onPressed: _openAddCustomer,
+        icon: const Icon(Icons.person_add),
+        label: const Text('Add customer'),
       ),
     );
   }
@@ -117,7 +126,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView.builder(
       itemCount: _customers.length,
       itemBuilder: (context, index) {
-        return CustomerTile(customer: _customers[index]);
+        final Customer customer = _customers[index];
+        return CustomerTile(
+          customer: customer,
+          onTap: () => _openCustomer(customer),
+        );
       },
     );
   }

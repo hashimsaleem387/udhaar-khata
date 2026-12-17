@@ -3,15 +3,20 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_styles.dart';
 import '../models/customer.dart';
-import '../screens/customer_detail_screen.dart';
 import 'customer_avatar.dart';
 
 /// One row in the customer list: avatar, name, phone and balance.
-/// Tapping the row opens that customer's detail screen.
+///
+/// The row doesn't decide what happens on tap: the screen passes `onTap`.
+/// That way the home screen can open the detail screen AND reload the
+/// list when the user comes back.
 class CustomerTile extends StatelessWidget {
   final Customer customer;
 
-  const CustomerTile({super.key, required this.customer});
+  /// What to do when the row is tapped.
+  final VoidCallback onTap;
+
+  const CustomerTile({super.key, required this.customer, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -31,15 +36,7 @@ class CustomerTile extends StatelessWidget {
           color: customer.isSettled ? AppColors.got : AppColors.gave,
         ),
       ),
-      onTap: () {
-        // Open the detail screen and pass the whole customer to it.
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => CustomerDetailScreen(customer: customer),
-          ),
-        );
-      },
+      onTap: onTap,
     );
   }
 }
