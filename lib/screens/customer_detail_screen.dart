@@ -7,6 +7,7 @@ import '../core/utils/date_format.dart';
 import '../models/customer.dart';
 import '../models/customer_transaction.dart';
 import '../services/database_service.dart';
+import '../services/whatsapp_service.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/transaction_tile.dart';
@@ -139,6 +140,32 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     await _loadData();
   }
 
+  /// Opens WhatsApp with the reminder already typed in.
+  Future<void> _sendReminder(String phone) async {
+    // No udhaar = nothing to remind about.
+    if (!_customer.owesMoney) {
+      _showMessage('${_customer.name} has no udhaar to remind about.');
+      return;
+    }
+
+    final bool opened = await WhatsAppService.openReminder(
+      phone: phone,
+      message: WhatsAppService.reminderMessage(
+        name: _customer.name,
+        balanceText: 'Rs ${_customer.balance}',
+      ),
+    );
+    if (!opened) {
+      _showMessage('Could not open WhatsApp. Is it installed?');
+    }
+  }
+
+  /// Shows a short message at the bottom of the screen.
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   // B: what the screen shows
   @override
   Widget build(BuildContext context) {
@@ -220,37 +247,63 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       margin: const EdgeInsets.all(AppSpacing.md),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
-        child: Row(
+        child: Column(
           children: [
-            CustomerAvatar(customer: _customer, radius: 28),
-            const SizedBox(width: AppSpacing.md),
-            // Name and phone take the free space in the middle.
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_customer.name, style: AppTextStyles.heading),
-                  if (phone != null) Text(phone, style: AppTextStyles.small),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(balanceLabel, style: AppTextStyles.small),
-                // `.abs()` removes the minus sign: an advance of -200
-                // is shown as "Rs 200" with the label "Advance".
-                Text(
-                  'Rs ${_customer.balance.abs()}',
-                  style: AppTextStyles.amountLarge.copyWith(
-                    color: balanceColor,
-                  ),
+            _buildNameAndBalance(phone, balanceLabel, balanceColor),
+            // The WhatsApp button is only shown when there is a phone
+            // number to send to.
+            if (phone != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: () => _sendReminder(phone),
+                icon: const Icon(Icons.chat),
+                label: const Text('Send WhatsApp reminder'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.got,
+                  side: const BorderSide(color: AppColors.got),
+                  minimumSize: const Size.fromHeight(48),
                 ),
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+
+  /// One row: avatar, name + phone, and the balance on the right.
+  Widget _buildNameAndBalance(
+    String? phone,
+    String balanceLabel,
+    Color balanceColor,
+  ) {
+    return Row(
+      children: [
+        CustomerAvatar(customer: _customer, radius: 28),
+        const SizedBox(width: AppSpacing.md),
+        // Name and phone take the free space in the middle.
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_customer.name, style: AppTextStyles.heading),
+              if (phone != null) Text(phone, style: AppTextStyles.small),
+            ],
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(balanceLabel, style: AppTextStyles.small),
+            // `.abs()` removes the minus sign: an advance of -200
+            // is shown as "Rs 200" with the label "Advance".
+            Text(
+              'Rs ${_customer.balance.abs()}',
+              style: AppTextStyles.amountLarge.copyWith(color: balanceColor),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

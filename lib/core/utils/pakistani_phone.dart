@@ -29,4 +29,15 @@ class PakistaniPhone {
     // "03001234567" -> "0300" + "-" + "1234567"
     return '${digits.substring(0, 4)}-${digits.substring(4)}';
   }
+
+  /// Turns a number into the international format WhatsApp needs:
+  /// "0300-1234567" -> "923001234567" (92 = Pakistan, no leading 0,
+  /// no "+", no dash). Returns null if the number is not valid.
+  static String? toInternational(String input) {
+    final String? local = normalize(input);
+    if (local == null) return null;
+    // Remove the dash, then swap the leading 0 for 92.
+    final String digits = local.replaceAll('-', '');
+    return '92${digits.substring(1)}';
+  }
 }
