@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
+import '../core/utils/customer_search.dart';
 import '../models/customer.dart';
 import '../services/database_service.dart';
 import '../widgets/customer_tile.dart';
+import '../widgets/search_field.dart';
 import '../widgets/summary_card.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
 
-/// The first screen: total udhaar at the top, list of customers below.
+/// The first screen:
+/// - top: total udhaar ("You will get Rs X from N customers")
+/// - search box to find a customer by name
+/// - list of customers, sorted by highest balance (or A to Z)
 ///
-/// It is a StatefulWidget because the list changes: it starts empty,
-/// then fills in when the customers are loaded from the database.
+/// It is a StatefulWidget because the list changes: it fills in when the
+/// customers are loaded, and changes as you search or sort.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -21,8 +26,14 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// Customers loaded from the database.
+  /// ALL customers loaded from the database (not filtered).
   List<Customer> _customers = [];
+
+  /// What is typed in the search box.
+  String _query = '';
+
+  /// The chosen order. Starts with who owes the most.
+  CustomerSort _sort = CustomerSort.highestBalance;
 
   /// True while we are still loading, to show a spinner.
   bool _loading = true;
@@ -70,9 +81,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (saved == true) await _loadCustomers();
   }
 
-  /// Opens a customer's detail screen. They may edit or delete the
-  /// customer there, so always reload when coming back.
+  /// Opens a customer's detail screen. They may add entries, edit or
+  /// delete there, so always reload when coming back.
   Future<void> _openCustomer(Customer customer) async {
+    // Hide the keyboard if the search box was open.
+    FocusScope.of(context).unfocus();
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -84,23 +97,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Add up what customers owe you. `fold` starts at 0 and adds each
-    // balance to the running sum. Advances (negative balances) are
-    // skipped, so one customer's advance doesn't hide another's udhaar.
-    final int total = _customers.fold(
-      0,
-      (sum, c) => c.owesMoney ? sum + c.balance : sum,
-    );
+    // The total always counts ALL customers, even while searching.
+    // Only customers who owe money are added (advances are skipped).
+    final List<Customer> owing = _customers.where((c) => c.owesMoney).toList();
+    final int total = owing.fold(0, (sum, c) => sum + c.balance);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Udhaar Khata')),
+      appBar: AppBar(
+        title: const Text('Udhaar Khata'),
+        actions: [_buildSortMenu()],
+      ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: SummaryCard(total: total),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: SummaryCard(total: total, customersOwing: owing.length),
           ),
-          // Expanded lets the list take all the space left below the card.
+          // Only show the search box once there are customers to search.
+          if (_customers.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: SearchField(
+                hintText: 'Search customer by name',
+                onChanged: (text) => setState(() => _query = text),
+              ),
+            ),
+          // Expanded lets the list take all the space left.
           Expanded(child: _buildList()),
         ],
       ),
@@ -112,30 +139,97 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// The part under the card: a spinner, an empty message, or the list.
+  /// The sort button in the app bar. Tapping it shows the two choices,
+  /// with a tick next to the current one.
+  Widget _buildSortMenu() {
+    return PopupMenuButton<CustomerSort>(
+      icon: const Icon(Icons.sort),
+      tooltip: 'Sort',
+      initialValue: _sort,
+      onSelected: (choice) => setState(() => _sort = choice),
+      itemBuilder: (context) => [
+        // One menu row for each value of the enum.
+        for (final CustomerSort option in CustomerSort.values)
+          CheckedPopupMenuItem(
+            value: option,
+            checked: option == _sort,
+            child: Text(option.label),
+          ),
+      ],
+    );
+  }
+
+  /// The part under the search box: spinner, a message, or the list.
   Widget _buildList() {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_loadFailed) {
-      return Center(
-        child: Text('Could not load customers', style: AppTextStyles.small),
-      );
+      return _message('Could not load customers');
     }
     if (_customers.isEmpty) {
-      return Center(
-        child: Text('No customers yet', style: AppTextStyles.small),
-      );
+      return _message('No customers yet');
     }
-    return ListView.builder(
-      itemCount: _customers.length,
-      itemBuilder: (context, index) {
-        final Customer customer = _customers[index];
-        return CustomerTile(
-          customer: customer,
-          onTap: () => _openCustomer(customer),
-        );
-      },
+
+    // Filter by the search text and put in the chosen order.
+    final List<Customer> shown = searchAndSortCustomers(
+      _customers,
+      query: _query,
+      sort: _sort,
+    );
+    if (shown.isEmpty) {
+      return _message('No customer named "${_query.trim()}"');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // e.g. "7 customers · Highest balance first"
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            0,
+          ),
+          child: Text(
+            '${shown.length} '
+            '${shown.length == 1 ? 'customer' : 'customers'} · ${_sort.label}',
+            style: AppTextStyles.label,
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            // Scrolling the list hides the keyboard.
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            // Space at the bottom so the last row isn't hidden behind
+            // the "Add customer" button.
+            padding: const EdgeInsets.only(bottom: 88),
+            itemCount: shown.length,
+            itemBuilder: (context, index) {
+              final Customer customer = shown[index];
+              return CustomerTile(
+                customer: customer,
+                onTap: () => _openCustomer(customer),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// A grey message in the middle of the free space.
+  Widget _message(String text) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Text(
+          text,
+          style: AppTextStyles.small,
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 }

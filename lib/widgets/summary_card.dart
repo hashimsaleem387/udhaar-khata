@@ -4,15 +4,26 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 
-/// The card at the top of the home screen: "You will get Rs X".
+/// The card at the top of the home screen:
+/// "You will get Rs X" and "from N customers".
 class SummaryCard extends StatelessWidget {
-  /// Total udhaar of all customers, in rupees.
+  /// Total udhaar of all customers who owe money, in rupees.
   final int total;
 
-  const SummaryCard({super.key, required this.total});
+  /// How many customers owe money.
+  final int customersOwing;
+
+  const SummaryCard({
+    super.key,
+    required this.total,
+    required this.customersOwing,
+  });
 
   @override
   Widget build(BuildContext context) {
+    // "1 customer" but "2 customers".
+    final String people = customersOwing == 1 ? 'customer' : 'customers';
+
     // Card colour and rounded corners come from AppTheme automatically.
     return Card(
       child: Padding(
@@ -21,7 +32,16 @@ class SummaryCard extends StatelessWidget {
           // Text on the left, amount on the right.
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('You will get', style: AppTextStyles.body),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('You will get', style: AppTextStyles.body),
+                Text(
+                  'from $customersOwing $people',
+                  style: AppTextStyles.small,
+                ),
+              ],
+            ),
             Text(
               'Rs $total',
               style: AppTextStyles.amountLarge.copyWith(color: AppColors.gave),
