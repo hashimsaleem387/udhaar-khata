@@ -1,14 +1,17 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../core/utils/date_format.dart';
 import '../models/activity_log_entry.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
+import '../models/payment_promise.dart';
 import '../services/due_date_calculator.dart';
 import 'activity_log_repository.dart';
 import 'app_database.dart';
 import 'customer_cache.dart';
 import 'data_changes.dart';
+import 'promise_repository.dart';
 import 'settings_repository.dart';
 
 /// Saves and loads ledger entries (udhaar, payments, write-offs,
@@ -50,11 +53,17 @@ class LedgerRepository {
   ///
   /// Udhaar without a due date gets one automatically from the
   /// customer's due-date settings or the shop's default.
-  Future<int> addEntry(LedgerEntry entry) async {
+  ///
+  /// Udhaar can come with a `promise` ("Customer kab dega?"): then the
+  /// promised day becomes its due date, and both are saved together.
+  /// A payment checks the customer's pending promise (kept?).
+  Future<int> addEntry(LedgerEntry entry, {PaymentPromise? promise}) async {
     final Database db = await _db.database;
     final int newId = await db.transaction((txn) async {
       LedgerEntry toSave = entry;
-      if (entry.type == EntryType.creditGiven && entry.dueDate == null) {
+      if (promise != null) {
+        toSave = entry.copyWith(dueDate: () => dateOnly(promise.promisedAt));
+      } else if (entry.type == EntryType.creditGiven && entry.dueDate == null) {
         final DateTime due = await _defaultDueDate(txn, entry);
         toSave = entry.copyWith(dueDate: () => due);
       }
@@ -67,7 +76,20 @@ class LedgerRepository {
         entryId: id,
         newValue: toSave.toMap(),
       );
+      if (promise != null) {
+        final int promiseId = await PromiseRepository.insertPromise(
+          txn,
+          promise.withEntryId(id),
+        );
+        await txn.update(
+          'ledger_entries',
+          {'promise_id': promiseId},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
       await refreshCustomerCache(txn, entry.customerId);
+      await _checkPromises(txn, entry.customerId);
       return id;
     });
     DataChanges.instance.notify();
@@ -107,6 +129,7 @@ class LedgerRepository {
         newValue: {...toSave.toMap(), 'reason': reason},
       );
       await refreshCustomerCache(txn, updated.customerId);
+      await _checkPromises(txn, updated.customerId);
     });
     DataChanges.instance.notify();
   }
@@ -144,11 +167,21 @@ class LedgerRepository {
         newValue: reason == null ? null : {'reason': reason},
       );
       await refreshCustomerCache(txn, entry.customerId);
+      await _checkPromises(txn, entry.customerId);
     });
     DataChanges.instance.notify();
   }
 
   /// The due date for new udhaar when none was given.
+  /// A payment may have kept a promise: check this customer's pending one.
+  Future<void> _checkPromises(DatabaseExecutor txn, int customerId) async {
+    await PromiseRepository.evaluatePending(
+      txn,
+      customerId: customerId,
+      now: DateTime.now(),
+    );
+  }
+
   Future<DateTime> _defaultDueDate(
     DatabaseExecutor txn,
     LedgerEntry entry,

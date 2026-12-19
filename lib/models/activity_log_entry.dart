@@ -67,4 +67,9 @@ class ActivityAction {
   static const String entryDelete = 'entry.delete';
   static const String entryRestore = 'entry.restore';
   static const String databaseUpgrade = 'database.upgrade';
+  static const String promiseCreate = 'promise.create';
+  static const String promiseReschedule = 'promise.reschedule';
+  static const String promiseCancel = 'promise.cancel';
+  static const String promiseResolve = 'promise.resolve';
+  static const String reminderSent = 'reminder.sent';
 }

@@ -46,6 +46,9 @@ class Reminder {
   /// The bulk send this belongs to, if it was part of one.
   final int? bulkBatchId;
 
+  /// The promise this reminder is for (kind = promise), if any.
+  final int? promiseId;
+
   /// When you actually sent it.
   final DateTime? sentAt;
 
@@ -59,6 +62,7 @@ class Reminder {
     required this.kind,
     this.status = ReminderStatus.scheduled,
     this.bulkBatchId,
+    this.promiseId,
     this.sentAt,
   });
 
@@ -72,6 +76,7 @@ class Reminder {
       'kind': kind.name,
       'status': status.name,
       'bulk_batch_id': bulkBatchId,
+      'promise_id': promiseId,
       'sent_at': sentAt?.toIso8601String(),
     };
   }
@@ -88,6 +93,7 @@ class Reminder {
       kind: ReminderKind.values.byName(row['kind'] as String),
       status: ReminderStatus.values.byName(row['status'] as String),
       bulkBatchId: row['bulk_batch_id'] as int?,
+      promiseId: row['promise_id'] as int?,
       sentAt: sent == null ? null : DateTime.parse(sent as String),
     );
   }

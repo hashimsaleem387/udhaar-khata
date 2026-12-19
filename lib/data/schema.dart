@@ -18,7 +18,7 @@ import 'default_templates.dart';
 
 /// The newest version. Raise it (and add a step in `upgradeSchema`)
 /// whenever the tables change.
-const int schemaVersion = 3;
+const int schemaVersion = 4;
 
 /// The customer columns added in version 2. Used both to make a new
 /// table and to add the columns to an old one, so they always match.
@@ -58,6 +58,7 @@ Future<void> createSchema(Database db, int version) async {
     )
   ''');
   await _createV2Tables(db);
+  await _upgradeV3ToV4(db);
 }
 
 /// Upgrades an older database step by step, e.g. 1 -> 2 -> 3.
@@ -66,6 +67,7 @@ Future<void> createSchema(Database db, int version) async {
 Future<void> upgradeSchema(Database db, int oldVersion, int newVersion) async {
   if (oldVersion < 2) await _upgradeV1ToV2(db);
   if (oldVersion < 3) await _upgradeV2ToV3(db);
+  if (oldVersion < 4) await _upgradeV3ToV4(db);
 
   // Fill in the cached numbers with the newest rules, then note the
   // upgrade in the activity log.
@@ -81,6 +83,18 @@ Future<void> _upgradeV2ToV3(Database db) async {
   for (final String column in _customerColumnsV3) {
     await db.execute('ALTER TABLE customers ADD COLUMN $column');
   }
+}
+
+/// Version 4: each reminder can belong to a promise, so the promise's
+/// reminders can be cancelled or moved together with it.
+Future<void> _upgradeV3ToV4(Database db) async {
+  await db.execute(
+    'ALTER TABLE reminders ADD COLUMN promise_id INTEGER '
+    'REFERENCES payment_promises(id) ON DELETE SET NULL',
+  );
+  await db.execute(
+    'CREATE INDEX idx_reminders_promise ON reminders(promise_id)',
+  );
 }
 
 Future<void> _upgradeV1ToV2(Database db) async {

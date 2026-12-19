@@ -41,3 +41,7 @@ String formatMoney(int paisa) {
 
   return 'Rs $sign$digits';
 }
+
+/// The amount without "Rs ": 1240000 -> "12,400". Used in reminder
+/// messages, where the template writes "Rs {amount}" itself.
+String formatAmountNumber(int paisa) => formatMoney(paisa).substring(3);

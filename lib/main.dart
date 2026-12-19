@@ -3,10 +3,18 @@ import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/app_shell.dart';
 import 'services/auth_service.dart';
+import 'services/background_tasks.dart';
+import 'services/notification_router.dart';
+import 'services/notification_service.dart';
 import 'services/privacy_controller.dart';
+import 'services/reminder_scheduler.dart';
 import 'services/screen_security.dart';
 import 'services/settings_controller.dart';
 import 'widgets/app_lock_gate.dart';
+
+/// Lets code without a screen of its own (a tapped notification) open
+/// screens and show messages.
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 /// The app starts here.
 Future<void> main() async {
@@ -31,13 +39,21 @@ class _MyAppState extends State<MyApp> {
   /// Watches the app going to the background.
   late final AppLifecycleListener _lifecycle;
 
+  /// Decides what a tapped notification (or its buttons) does.
+  final NotificationRouter _router = NotificationRouter(navigatorKey);
+
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onHide: _onAppHidden);
+    _lifecycle = AppLifecycleListener(
+      onHide: _onAppHidden,
+      onResume: _checkPromises,
+    );
     // Turn the screenshot block on/off now and whenever it changes.
     SettingsController.instance.addListener(_applyScreenSecurity);
     _applyScreenSecurity();
+    // Start reminders after the first frame, so the app opens fast.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startReminders());
   }
 
   @override
@@ -45,6 +61,38 @@ class _MyAppState extends State<MyApp> {
     _lifecycle.dispose();
     SettingsController.instance.removeListener(_applyScreenSecurity);
     super.dispose();
+  }
+
+  /// Sets up notifications (Android only; does nothing on the web):
+  /// 1. listen for taps on notifications and their buttons
+  /// 2. keep planned notifications in step with the database
+  /// 3. check promises now (kept? broken?) and once a day in the background
+  /// 4. if a notification opened the app, act on it
+  Future<void> _startReminders() async {
+    if (!NotificationService.isSupported) return;
+    try {
+      final NotificationService notifications = NotificationService.instance;
+      notifications.onResponse = _router.handle;
+      await notifications.init();
+      ReminderScheduler.instance.start();
+      await _checkPromises();
+      await registerDailyCheck();
+      final launch = await notifications.launchResponse();
+      if (launch != null) await _router.handle(launch);
+    } catch (error) {
+      debugPrint('Could not start reminders: $error');
+    }
+  }
+
+  /// Marks promises kept/broken and plans the reminders again. Runs on
+  /// app open and every time you come back to the app.
+  Future<void> _checkPromises() async {
+    if (!NotificationService.isSupported) return;
+    try {
+      await runDailyCheck(notify: false);
+    } catch (error) {
+      debugPrint('Promise check failed: $error');
+    }
   }
 
   /// The app went to the background (home button, another app...):
@@ -64,6 +112,7 @@ class _MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       // Hides the red "DEBUG" ribbon in the corner.
       debugShowCheckedModeBanner: false,
       title: 'Udhaar Khata',

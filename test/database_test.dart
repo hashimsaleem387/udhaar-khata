@@ -206,10 +206,11 @@ void main() {
     );
     final Database raw = await current.database;
     await raw.execute('ALTER TABLE customers DROP COLUMN open_credits');
+    await _removeVersion4(raw);
     await raw.setVersion(2);
     await current.close();
 
-    // Opening it again runs the 2 -> 3 upgrade.
+    // Opening it again runs the 2 -> 3 -> 4 upgrades.
     final AppDatabase upgraded = openAppDb('v2.db');
     final Customer bilal = (await CustomerRepository(
       upgraded,
@@ -218,6 +219,36 @@ void main() {
     expect(bilal.openCredits.single.remainingPaisa, 50000);
     expect(bilal.openCredits.single.dueDate, DateTime(2026, 12, 9));
     expect(await (await upgraded.database).getVersion(), schemaVersion);
+    await upgraded.close();
+  });
+
+  test('upgrade from version 3 links reminders to promises', () async {
+    // A version 3 database (like the phone has now) with one reminder.
+    final AppDatabase current = openAppDb('v3.db');
+    final int id = await CustomerRepository(
+      current,
+    ).insertCustomer(Customer(name: 'Bilal', createdAt: DateTime(2026, 12, 1)));
+    final Database raw = await current.database;
+    await _removeVersion4(raw);
+    await raw.insert('reminders', {
+      'customer_id': id,
+      'scheduled_at': DateTime(2026, 12, 20).toIso8601String(),
+      'channel': 'whatsapp',
+      'rendered_message': 'Hello',
+      'kind': 'manual',
+      'status': 'scheduled',
+    });
+    await raw.setVersion(3);
+    await current.close();
+
+    // Opening it again runs the 3 -> 4 upgrade: the reminder is kept,
+    // with no promise yet.
+    final AppDatabase upgraded = openAppDb('v3.db');
+    final Database db = await upgraded.database;
+    expect(await db.getVersion(), schemaVersion);
+    final List<Map<String, Object?>> rows = await db.query('reminders');
+    expect(rows.single['rendered_message'], 'Hello');
+    expect(rows.single['promise_id'], isNull);
     await upgraded.close();
   });
 
@@ -466,4 +497,11 @@ void main() {
       expect((await promises.nextPendingFor(ali))!.amountPaisa, 20000);
     });
   });
+}
+
+/// Turns a current database back into version 3: removes what
+/// version 4 added (the reminders' promise_id column and its index).
+Future<void> _removeVersion4(Database db) async {
+  await db.execute('DROP INDEX idx_reminders_promise');
+  await db.execute('ALTER TABLE reminders DROP COLUMN promise_id');
 }

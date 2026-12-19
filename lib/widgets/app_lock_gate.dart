@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
@@ -21,6 +23,23 @@ class AppLockGate extends StatefulWidget {
   /// How long the app may be in the background before it locks again.
   static const Duration relockAfter = Duration(seconds: 30);
 
+  /// True while the lock screen is showing. Other code (e.g. a tapped
+  /// notification) can wait for it to become false.
+  static final ValueNotifier<bool> isLocked = ValueNotifier(false);
+
+  /// Finishes straight away when unlocked, otherwise after unlocking.
+  static Future<void> waitUntilUnlocked() async {
+    if (!isLocked.value) return;
+    final Completer<void> unlocked = Completer();
+    void check() {
+      if (!isLocked.value && !unlocked.isCompleted) unlocked.complete();
+    }
+
+    isLocked.addListener(check);
+    await unlocked.future;
+    isLocked.removeListener(check);
+  }
+
   @override
   State<AppLockGate> createState() => _AppLockGateState();
 }
@@ -31,8 +50,14 @@ class _AppLockGateState extends State<AppLockGate> {
   /// Watches the app going to and coming back from the background.
   late final AppLifecycleListener _lifecycle;
 
-  /// True while the lock screen is showing.
-  late bool _locked;
+  /// True while the lock screen is showing. Setting it also updates
+  /// `AppLockGate.isLocked` for the rest of the app.
+  late bool _lockedValue;
+  bool get _locked => _lockedValue;
+  set _locked(bool value) {
+    _lockedValue = value;
+    AppLockGate.isLocked.value = value;
+  }
 
   /// When the app went to the background (null while it is in front).
   DateTime? _hiddenAt;

@@ -27,6 +27,7 @@ import '../widgets/status_badge.dart';
 import 'customer_form_screen.dart';
 import 'customer_settings_screen.dart';
 import 'entry_form_screen.dart';
+import 'promise_form_screen.dart';
 
 /// One customer's khata (ledger):
 /// - header: name, phone, status, balance behind the eye, how long the
@@ -148,6 +149,58 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   /// Opens the udhaar/payment form for a new entry.
   Future<void> _addEntry(EntryType type) =>
       _openAndReload(EntryFormScreen(customer: _customer, type: type));
+
+  /// Opens "New promise" ("Customer kab dega?") for this customer.
+  Future<void> _addPromise() =>
+      _openAndReload(PromiseFormScreen(customer: _customer));
+
+  /// Shows Move / Cancel for the pending promise.
+  Future<void> _showPromiseActions(PaymentPromise promise) async {
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                'Promise for ${formatDateTime(promise.promisedAt)}',
+                style: AppTextStyles.bodyBold,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_repeat),
+              title: const Text('Move to a new time'),
+              subtitle: const Text('Counted as rescheduled'),
+              onTap: () => Navigator.pop(context, 'move'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.cancel_outlined, color: AppColors.gave),
+              title: const Text('Cancel promise'),
+              onTap: () => Navigator.pop(context, 'cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'move') {
+      await _openAndReload(
+        PromiseFormScreen(customer: _customer, existing: promise),
+      );
+    } else if (choice == 'cancel') {
+      final bool confirmed = await showConfirmDialog(
+        context,
+        title: 'Cancel promise?',
+        message: 'Its reminders are removed too.',
+        confirmText: 'Cancel promise',
+        isDanger: true,
+      );
+      if (!confirmed) return;
+      await PromiseRepository.instance.cancel(promise);
+      await _loadData();
+    }
+  }
 
   /// Shows Edit / Delete for one entry.
   Future<void> _showEntryActions(LedgerEntry entry) async {
@@ -438,17 +491,36 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
     if (promise != null) {
       // The amount follows the eye: "Promised Rs •••••• on 22 Dec 2026".
+      // Tap it to move or cancel the promise.
       facts.add(
-        fact(Icons.handshake_outlined, [
-          Text('Promised ', style: AppTextStyles.small),
-          MaskedAmount(
-            amountPaisa: promise.amountPaisa,
-            id: _privacyId,
-            showEye: false,
-            style: AppTextStyles.small,
+        InkWell(
+          onTap: _customer.isArchived
+              ? null
+              : () => _showPromiseActions(promise),
+          child: fact(Icons.handshake_outlined, [
+            Text('Promised ', style: AppTextStyles.small),
+            MaskedAmount(
+              amountPaisa: promise.amountPaisa,
+              id: _privacyId,
+              showEye: false,
+              style: AppTextStyles.small,
+            ),
+            text(' on ${formatDateTime(promise.promisedAt)}'),
+            if (!_customer.isArchived) const Icon(Icons.more_horiz, size: 18),
+          ]),
+        ),
+      );
+    } else if (_customer.owesMoney && !_customer.isArchived && !_loading) {
+      // No promise yet: one tap to note when they will pay.
+      facts.add(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _addPromise,
+            icon: const Icon(Icons.handshake_outlined, size: 18),
+            label: const Text('Customer kab dega? Add a promise'),
           ),
-          text(' on ${formatDate(promise.promisedAt)}'),
-        ]),
+        ),
       );
     }
     if (_customer.isOverLimit && limit != null) {

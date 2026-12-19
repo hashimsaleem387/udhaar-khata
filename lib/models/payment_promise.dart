@@ -91,6 +91,24 @@ class PaymentPromise {
     this.resolvedAt,
   });
 
+  /// A copy linked to the udhaar entry it was made with.
+  PaymentPromise withEntryId(int entryId) {
+    return PaymentPromise(
+      id: id,
+      customerId: customerId,
+      entryId: entryId,
+      amountPaisa: amountPaisa,
+      promisedAt: promisedAt,
+      status: status,
+      rescheduleCount: rescheduleCount,
+      remindOwner: remindOwner,
+      remindCustomer: remindCustomer,
+      preReminderOffsets: preReminderOffsets,
+      createdAt: createdAt,
+      resolvedAt: resolvedAt,
+    );
+  }
+
   Map<String, Object?> toMap() {
     return {
       'customer_id': customerId,
