@@ -27,6 +27,7 @@ class _ReminderRulesScreenState extends State<ReminderRulesScreen> {
   late final TextEditingController _before;
   late final TextEditingController _every;
   late final TextEditingController _perWeek;
+  late final TextEditingController _quietDays;
   bool _saving = false;
 
   @override
@@ -40,11 +41,12 @@ class _ReminderRulesScreenState extends State<ReminderRulesScreen> {
     _perWeek = TextEditingController(
       text: '${_s.maxRemindersPerCustomerPerWeek}',
     );
+    _quietDays = TextEditingController(text: '${_s.disappearingAfterDays}');
   }
 
   @override
   void dispose() {
-    for (final c in [_dueDays, _grace, _before, _every, _perWeek]) {
+    for (final c in [_dueDays, _grace, _before, _every, _perWeek, _quietDays]) {
       c.dispose();
     }
     super.dispose();
@@ -59,6 +61,7 @@ class _ReminderRulesScreenState extends State<ReminderRulesScreen> {
       remindBeforeDueDays: int.parse(_before.text),
       overdueRepeatDays: int.parse(_every.text),
       maxRemindersPerCustomerPerWeek: int.parse(_perWeek.text),
+      disappearingAfterDays: int.parse(_quietDays.text),
     );
     try {
       await SettingsController.instance.update(updated);
@@ -178,6 +181,14 @@ class _ReminderRulesScreenState extends State<ReminderRulesScreen> {
               1,
               14,
               suffix: 'reminders',
+            ),
+            _number(
+              _quietDays,
+              'Customer is "disappearing" after',
+              3,
+              180,
+              suffix: 'days',
+              hint: 'Owes money and no entry for this long (Analytics)',
             ),
             TimeOfDayTile(
               title: 'Daily list at',

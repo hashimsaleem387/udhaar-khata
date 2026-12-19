@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:udhaar_khata/models/customer.dart';
 import 'package:udhaar_khata/models/open_credit.dart';
+import 'package:udhaar_khata/models/scores.dart';
 import 'package:udhaar_khata/services/customer_directory.dart';
 
 /// Tests for the Customers Directory: search, filters and sorting.
@@ -186,6 +187,36 @@ void main() {
       final List<Customer> copy = List.of(all);
       directoryList(all, sort: DirectorySort.nameAZ, context: context);
       expect(all, copy);
+    });
+  });
+
+  group('trust scores', () {
+    final DirectoryContext withTrust = DirectoryContext(
+      now: now,
+      graceDays: 1,
+      trust: {
+        1: const TrustScore(score: 40, tier: TrustTier.d),
+        2: const TrustScore(score: 85, tier: TrustTier.a),
+        3: const TrustScore(score: 50),
+      },
+    );
+
+    test('tier D or E counts as high risk (when they owe)', () {
+      expect(isHighRisk(zahid, withTrust), isTrue);
+      expect(isHighRisk(zahid, context), isFalse);
+    });
+
+    test('sort by trust, lowest first; not scored goes last', () {
+      expect(
+        ids(
+          directoryList(
+            all,
+            sort: DirectorySort.trustLowFirst,
+            context: withTrust,
+          ),
+        ),
+        [1, 3, 2, 4],
+      );
     });
   });
 }

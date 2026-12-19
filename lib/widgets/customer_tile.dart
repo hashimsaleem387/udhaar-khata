@@ -5,12 +5,14 @@ import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../models/customer.dart';
+import '../models/scores.dart';
 import '../services/customer_status.dart';
 import '../services/privacy_controller.dart';
 import 'customer_avatar.dart';
 import 'masked_amount.dart';
 import 'status_badge.dart';
 import 'status_dot.dart';
+import 'trust_badge.dart';
 
 /// One row in the customer list: avatar with a status dot, name, phone,
 /// last activity, and the balance behind its own eye.
@@ -31,12 +33,16 @@ class CustomerTile extends StatelessWidget {
   /// The Customers Directory uses this; Home only shows the dot.
   final bool showStatusBadge;
 
+  /// The trust tier badge (A … E) next to the status. Null = not shown.
+  final TrustScore? trust;
+
   const CustomerTile({
     super.key,
     required this.customer,
     required this.status,
     required this.onTap,
     this.showStatusBadge = false,
+    this.trust,
   });
 
   @override
@@ -89,7 +95,15 @@ class CustomerTile extends StatelessWidget {
         // `?text` = put it in the list only if it is not null.
         ?text,
         const SizedBox(height: 4),
-        StatusBadge(status: status),
+        Row(
+          children: [
+            StatusBadge(status: status),
+            if (trust != null) ...[
+              const SizedBox(width: 6),
+              TrustBadge(trust: trust!),
+            ],
+          ],
+        ),
       ],
     );
   }

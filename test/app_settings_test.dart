@@ -21,6 +21,7 @@ void main() {
     expect(s.overdueRepeatDays, 3);
     expect(s.maxRemindersPerCustomerPerWeek, 2);
     expect(s.shareReceiptAfterEntry, isFalse);
+    expect(s.disappearingAfterDays, 15);
   });
 
   test('toMap and fromMap keep every setting', () {
@@ -34,6 +35,7 @@ void main() {
       remindOnDueDate: false,
       overdueRepeatDays: 5,
       shareReceiptAfterEntry: true,
+      disappearingAfterDays: 21,
     );
     final AppSettings back = AppSettings.fromMap(s.toMap());
     expect(back.toMap(), s.toMap());

@@ -13,9 +13,13 @@ import '../data/reminder_repository.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
 import '../models/payment_promise.dart';
+import '../services/analytics_loader.dart';
 import '../services/customer_status.dart';
+import '../services/file_share.dart';
 import '../services/ledger_timeline.dart';
+import '../services/pdf_export.dart';
 import '../services/privacy_controller.dart';
+import '../services/scoring_service.dart';
 import '../services/settings_controller.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/contact_actions.dart';
@@ -25,6 +29,8 @@ import '../widgets/ledger_entry_tile.dart';
 import '../widgets/masked_amount.dart';
 import '../widgets/reason_dialog.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/trust_badge.dart';
+import 'customer_analytics_screen.dart';
 import 'customer_form_screen.dart';
 import 'customer_settings_screen.dart';
 import 'entry_form_screen.dart';
@@ -33,13 +39,14 @@ import 'reminder_history_screen.dart';
 
 /// One customer's khata (ledger):
 /// - header: name, phone, status, balance behind the eye, how long the
-///   oldest udhaar has been waiting, their next promise, and when they
-///   were last reminded
+///   oldest udhaar has been waiting, their next promise, when they were
+///   last reminded, and their trust score (tap it for the reasons)
 /// - action row: Call · WhatsApp · SMS · Reminders · Settings
 /// - timeline: entries grouped by day, newest first, with the balance
 ///   after each one; tap an entry to edit or delete it (with a reason)
 /// - bottom: the two big buttons "Udhaar Diya" and "Payment Mili"
-/// - app bar: Edit details, and Archive (or Restore when archived)
+/// - app bar: Share statement (PDF), Edit details, and Archive (or
+///   Restore when archived)
 class CustomerDetailScreen extends StatefulWidget {
   final Customer customer;
 
@@ -65,6 +72,12 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   /// When they were last sent a reminder ("Last reminded 3 days ago").
   DateTime? _lastReminded;
+
+  /// Their trust and loyalty scores (loaded just after the rest).
+  CustomerScores? _scores;
+
+  /// True while the statement PDF is being made.
+  bool _sharing = false;
 
   bool _loading = true;
   bool _loadFailed = false;
@@ -101,6 +114,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         _loading = false;
         _loadFailed = false;
       });
+      await _loadScores();
     } catch (error) {
       debugPrint('Could not load customer: $error');
       if (!mounted) return;
@@ -110,6 +124,56 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       });
     }
   }
+
+  /// The trust score is extra information: if it fails, the khata still
+  /// works and the trust line is simply not shown.
+  Future<void> _loadScores() async {
+    try {
+      final Map<int, CustomerScores> all = await loadScores();
+      if (mounted) setState(() => _scores = all[_customer.id]);
+    } catch (error) {
+      debugPrint('Could not load scores: $error');
+    }
+  }
+
+  /// Makes the statement PDF and opens the share sheet (WhatsApp, etc.).
+  /// It shows every amount, so the fingerprint/PIN is asked first when
+  /// that setting is on.
+  Future<void> _shareStatement() async {
+    if (_sharing) return;
+    if (!await PrivacyController.instance.confirmBeforeSharing()) return;
+    setState(() => _sharing = true);
+    try {
+      final DateTime now = DateTime.now();
+      final List<LedgerEntry> entries = await LedgerRepository.instance
+          .getEntries(_customer.id!);
+      final bytes = await statementPdf(
+        customer: _customer,
+        entries: entries,
+        settings: SettingsController.instance.settings,
+        now: now,
+      );
+      await sharePdf(
+        bytes,
+        'statement_${fileSlug(_customer.name)}_${toDateOnlyString(now)}.pdf',
+        text: 'Statement for ${_customer.name}',
+      );
+    } catch (error) {
+      debugPrint('Could not share the statement: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not make the PDF. Try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  /// Opens the screen with the scores and reasons; reloads if the
+  /// credit limit was changed there.
+  Future<void> _openAnalytics() =>
+      _openAndReload(CustomerAnalyticsScreen(customer: _customer));
 
   /// Opens a screen; if it says something was saved, reload.
   Future<void> _openAndReload(Widget screen) async {
@@ -289,6 +353,16 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         title: Text(_customer.name),
         actions: [
           IconButton(
+            icon: _sharing
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.picture_as_pdf_outlined),
+            tooltip: 'Share statement (PDF)',
+            onPressed: _sharing ? null : _shareStatement,
+          ),
+          IconButton(
             icon: const Icon(Icons.edit),
             tooltip: 'Edit name and phone',
             onPressed: () =>
@@ -437,7 +511,18 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               if (phone != null)
                 Text(PakistaniPhone.display(phone), style: AppTextStyles.small),
               const SizedBox(height: AppSpacing.xs),
-              StatusBadge(status: status),
+              Row(
+                children: [
+                  StatusBadge(status: status),
+                  if (_scores != null) ...[
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      onTap: _openAnalytics,
+                      child: TrustBadge(trust: _scores!.trust, showScore: true),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
         ),
@@ -539,6 +624,23 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         fact(Icons.notifications_none, [
           text('Last reminded ${formatRelativeDay(lastReminded, now)}'),
         ]),
+      );
+    }
+    final CustomerScores? scores = _scores;
+    if (scores != null) {
+      // "Trust B · 72 · Champions · why?" Tap for the full breakdown.
+      facts.add(
+        InkWell(
+          onTap: _openAnalytics,
+          child: fact(Icons.insights_outlined, [
+            text(
+              'Trust ${scores.trust.label}'
+              '${scores.trust.isNew ? '' : ' · ${scores.trust.score}'}'
+              ' · ${scores.segment.label} · see why',
+              color: AppColors.primary,
+            ),
+          ], color: AppColors.primary),
+        ),
       );
     }
     if (_customer.isOverLimit && limit != null) {

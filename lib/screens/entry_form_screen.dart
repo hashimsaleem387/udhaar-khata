@@ -13,6 +13,8 @@ import '../models/app_settings.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
 import '../models/promise_draft.dart';
+import '../models/scores.dart';
+import '../services/analytics_loader.dart';
 import '../services/credit_warning.dart';
 import '../services/receipt.dart';
 import '../services/reminder_sender.dart';
@@ -256,17 +258,21 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     }
   }
 
-  /// Shows the credit warning (broken promises, over the limit) if there
+  /// Shows the credit warning (broken promises, over the limit, trust
+  /// tier D or E) if there
   /// is one. True = go ahead and save.
   Future<bool> _confirmCreditWarning(int amountPaisa) async {
     final int broken = await PromiseRepository.instance.countBroken(
       widget.customer.id!,
     );
+    // The trust score is extra: if it can't be worked out, it is left out.
+    final TrustScore? trust = (await loadTrustScores())[widget.customer.id];
     final String? warning = creditWarningFor(
       widget.customer,
       newAmountPaisa: amountPaisa,
       brokenPromises: broken,
       now: DateTime.now(),
+      trust: trust,
     );
     if (warning == null) return true;
     if (!mounted) return false;

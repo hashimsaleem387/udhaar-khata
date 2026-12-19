@@ -9,6 +9,8 @@ import '../data/customer_repository.dart';
 import '../data/data_changes.dart';
 import '../data/promise_repository.dart';
 import '../models/customer.dart';
+import '../models/scores.dart';
+import '../services/analytics_loader.dart';
 import '../services/customer_directory.dart';
 import '../services/customer_status.dart';
 import '../services/settings_controller.dart';
@@ -48,6 +50,9 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
 
   Set<int> _brokenPromiseIds = {};
   Set<int> _promiseTodayIds = {};
+
+  /// Trust scores, filled in a moment after the list appears.
+  Map<int, TrustScore> _trust = {};
 
   String _query = '';
   CustomerFilter _filter = CustomerFilter.all;
@@ -112,6 +117,9 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
         _loading = false;
         _loadFailed = false;
       });
+      // Scores take a little longer, so the list shows first.
+      final Map<int, TrustScore> trust = await loadTrustScores();
+      if (mounted) setState(() => _trust = trust);
     } catch (error) {
       debugPrint('Could not load directory: $error');
       if (!mounted) return;
@@ -295,6 +303,7 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
       graceDays: graceDays,
       brokenPromiseIds: _brokenPromiseIds,
       promiseTodayIds: _promiseTodayIds,
+      trust: _trust,
     );
     final List<Customer> shown = directoryList(
       source,
@@ -369,6 +378,7 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
     final Widget tile = CustomerTile(
       customer: customer,
       showStatusBadge: true,
+      trust: _trust[customer.id],
       status: statusOf(
         customer,
         now: now,

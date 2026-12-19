@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/customer_directory.dart';
-import '../widgets/coming_soon.dart';
+import 'analytics_screen.dart';
 import 'customers_directory_screen.dart';
 import 'home_screen.dart';
 import 'reminders_screen.dart';
@@ -56,13 +56,7 @@ class _AppShellState extends State<AppShell> {
             HomeScreen(onOpenCustomers: _openCustomers),
             CustomersDirectoryScreen(filterRequest: _filterRequest),
             const RemindersScreen(),
-            const ComingSoon(
-              title: 'Analytics',
-              icon: Icons.insights_outlined,
-              description:
-                  'Collection rate, how long udhaar takes to come back, '
-                  'trust scores and who to follow up with today.',
-            ),
+            const AnalyticsScreen(),
             const SettingsScreen(),
           ],
         ),

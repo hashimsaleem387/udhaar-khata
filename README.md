@@ -8,11 +8,11 @@ All data is saved on the phone itself: no internet or account needed.
 ## Features
 
 **Navigation**
-- Bottom bar: Home · Customers · Reminders · Analytics · Settings (Analytics is coming next)
+- Bottom bar: Home · Customers · Reminders · Analytics · Settings
 
 **Customers Directory**
-- Search by name (Urdu too) or phone in any style (`0300`, `92300`), filter chips (All, Has dues, Overdue, Promise today, Broken promise, Cleared, High risk, Archived) and 4 sort orders
-- Each row: initials, phone, last entry, status badge and the balance behind its eye
+- Search by name (Urdu too) or phone in any style (`0300`, `92300`), filter chips (All, Has dues, Overdue, Promise today, Broken promise, Cleared, High risk, Archived) and 5 sort orders (including trust score, lowest first)
+- Each row: initials, phone, last entry, status badge, trust tier (A–E) and the balance behind its eye
 - Swipe right to call, swipe left for a WhatsApp or SMS reminder (opens your apps; the app itself never calls or texts)
 - Archived customers can be opened and restored
 
@@ -26,7 +26,7 @@ All data is saved on the phone itself: no internet or account needed.
 
 **Udhaar and payments**
 - Two big buttons on each khata: **Udhaar Diya** and **Payment Mili** (amount, date and an optional note)
-- Customer screen header: status, balance, "Due since N days", next promise, "Last reminded", over-limit warning, and Call · WhatsApp · SMS · Reminders · Settings
+- Customer screen header: status, trust badge (tap for the reasons), balance, "Due since N days", next promise, "Last reminded", over-limit warning, and Call · WhatsApp · SMS · Reminders · Settings
 - Timeline grouped by day with the balance after every entry; tap an entry to edit it (reason required) or delete it (with Undo)
 - Deleted entries are only hidden, and every change is written to an activity log as proof
 - Each udhaar gets a due date (customer setting or the shop default of 7 days)
@@ -61,6 +61,18 @@ All data is saved on the phone itself: no internet or account needed.
 - **History**: every reminder with date, channel, message and status, per customer too
 - Optional receipt after each entry: *"Rs 1,200 udhaar add hua · New balance Rs 5,600"*
 - All sending goes through one `ReminderSender` interface, so automatic WhatsApp/SMS can be added later without changing the screens
+
+**Analytics** (Analytics tab)
+- Date range: This month · Last month · 3 months · 6 months · Custom; all numbers hide behind one eye
+- Overview: total outstanding, overdue, at risk, given vs collected, collection rate, days to get paid back, written off, expected money in 7 / 30 days (promises × how often they are kept), and a warning when the top 5 customers hold over half the udhaar
+- How old the udhaar is (0–7, 8–30, 31–60, 61–90, 90+ days) and a 6-month given vs collected chart; tap an age group to see those customers
+- What to do today: promises due, past due date, broken promises, paid nothing this month, owes from earlier months, disappearing customers (no visit in 15+ days, changeable), over the limit. Each list has **Remind all in this list**
+- Insights in plain words, e.g. *"1 customer crossed 30 days this week (Rs 1,000)."* (at most 5, biggest money first)
+- **Trust score** (0–100, tiers A–E) and **loyalty score**, simple rules with the reasons shown; customers with fewer than 3 udhaar entries are "New"
+- Customer groups: Champions · Watch closely · Occasional good · Problem
+- Per customer: every payment number, the scores with reasons, and a **suggested credit limit** you can accept or edit
+- Tier D/E also shows in the warning before giving more udhaar, and counts as "High risk"
+- Export the report as PDF, the summary and customer list as CSV; share a customer's **statement as PDF** from their khata (fingerprint/PIN first if that setting is on). Made on the phone, nothing uploaded
 
 **Polish**
 - Amounts shown as `Rs 12,400`, dates as `17 Dec 2026`
@@ -103,6 +115,8 @@ upgrading `sqflite_common_ffi_web`.
 | `timezone`, `flutter_timezone` | Reminders at the right local time (Asia/Karachi) |
 | `workmanager` | The daily background check (promises, today's reminders) |
 | `google_fonts` | Inter font |
+| `pdf` | Makes the statement and report PDFs on the phone |
+| `share_plus` | Shares a PDF or CSV (WhatsApp, Gmail, Drive...) |
 | `sqflite_common_ffi` (tests only) | Real SQLite in tests, to check database upgrades |
 
 ## Project structure
@@ -115,8 +129,9 @@ lib/
   models/                Customer, LedgerEntry, PaymentPromise, Reminder, ...
   data/                  Database, tables + upgrades, repositories
   services/              Business logic: balance/FIFO, due dates, promises,
-                         reminder rules, templates, ReminderSender
-  screens/               Home, customers, khata, forms, Reminders Center
+                         reminder rules, templates, ReminderSender,
+                         analytics, scores, PDF/CSV export
+  screens/               Home, customers, khata, forms, Reminders, Analytics
   widgets/               Reusable pieces (tiles, cards, dialogs, empty states)
 test/                    Unit, widget and database tests
 ```

@@ -29,8 +29,14 @@ import 'send_queue_screen.dart';
 /// Bulk reminders: pick a list (e.g. "Overdue only"), untick anyone you
 /// don't want, choose the tone, language and WhatsApp/SMS, check each
 /// message, then send them one by one with the send queue.
+///
+/// Analytics can open it with a ready list ("Remind all in this list"):
+/// then `presetTitle` names the list and `presetIds` are its customers.
 class BulkReminderScreen extends StatefulWidget {
-  const BulkReminderScreen({super.key});
+  final String? presetTitle;
+  final List<int>? presetIds;
+
+  const BulkReminderScreen({super.key, this.presetTitle, this.presetIds});
 
   @override
   State<BulkReminderScreen> createState() => _BulkReminderScreenState();
@@ -60,9 +66,13 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
   Set<int> _selected = {};
   bool _starting = false;
 
+  /// The ready list from Analytics. Null after "Other list".
+  List<int>? _presetIds;
+
   @override
   void initState() {
     super.initState();
+    _presetIds = widget.presetIds;
     _load();
   }
 
@@ -106,9 +116,32 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
   int get _minAmountPaisa =>
       rupeesToPaisa(int.tryParse(_amountController.text.trim()) ?? 0);
 
-  /// The customers in the chosen list.
-  List<Customer> get _candidates =>
-      bulkCandidates(_all, _source, _context, minAmountPaisa: _minAmountPaisa);
+  /// The customers in the chosen list (or in the ready list, in its
+  /// order, leaving out anyone who has paid up since).
+  List<Customer> get _candidates {
+    final List<int>? preset = _presetIds;
+    if (preset == null) {
+      return bulkCandidates(
+        _all,
+        _source,
+        _context,
+        minAmountPaisa: _minAmountPaisa,
+      );
+    }
+    final Map<int, Customer> byId = {for (final Customer c in _all) c.id!: c};
+    return [
+      for (final int id in preset)
+        if (byId[id] case final Customer c when c.owesMoney) c,
+    ];
+  }
+
+  /// What the run is called in History.
+  String get _sourceLabel {
+    if (_presetIds != null) return widget.presetTitle ?? 'Analytics list';
+    return _source == BulkSource.amountAbove
+        ? 'Owes more than ${formatMoney(_minAmountPaisa)}'
+        : _source.label;
+  }
 
   /// Ticks everyone in the list who has a phone (the default).
   void _selectAll() {
@@ -137,9 +170,7 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
     final DateTime now = DateTime.now();
     try {
       final ReminderBatchRepository batches = ReminderBatchRepository.instance;
-      final String source = _source == BulkSource.amountAbove
-          ? 'Owes more than ${formatMoney(_minAmountPaisa)}'
-          : _source.label;
+      final String source = _sourceLabel;
       final int batchId = await batches.createBatch(
         source: source,
         channel: _channel,
@@ -247,20 +278,35 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DropdownButtonFormField<BulkSource>(
-            initialValue: _source,
-            decoration: const InputDecoration(labelText: 'Who'),
-            items: [
-              for (final BulkSource s in BulkSource.values)
-                DropdownMenuItem(value: s, child: Text(s.label)),
-            ],
-            onChanged: (s) {
-              if (s == null) return;
-              _source = s;
-              _selectAll();
-            },
-          ),
-          if (_source == BulkSource.amountAbove) ...[
+          if (_presetIds != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.insights_outlined),
+              title: Text(_sourceLabel),
+              subtitle: const Text('From Analytics'),
+              trailing: TextButton(
+                onPressed: () {
+                  _presetIds = null;
+                  _selectAll();
+                },
+                child: const Text('Other list'),
+              ),
+            )
+          else
+            DropdownButtonFormField<BulkSource>(
+              initialValue: _source,
+              decoration: const InputDecoration(labelText: 'Who'),
+              items: [
+                for (final BulkSource s in BulkSource.values)
+                  DropdownMenuItem(value: s, child: Text(s.label)),
+              ],
+              onChanged: (s) {
+                if (s == null) return;
+                _source = s;
+                _selectAll();
+              },
+            ),
+          if (_presetIds == null && _source == BulkSource.amountAbove) ...[
             const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: _amountController,

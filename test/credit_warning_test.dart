@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:udhaar_khata/models/customer.dart';
+import 'package:udhaar_khata/models/scores.dart';
 import 'package:udhaar_khata/services/credit_warning.dart';
 
 /// Tests for the warning shown before giving more udhaar.
@@ -58,5 +59,38 @@ void main() {
     );
     expect(warning, contains('Credit limit Rs 10,000'));
     expect(warning, contains('Rs 10,400'));
+  });
+
+  test('trust tier D or E warns too; A to C does not', () {
+    expect(
+      creditWarningFor(
+        customer(),
+        newAmountPaisa: 50000,
+        brokenPromises: 0,
+        now: now,
+        trust: const TrustScore(score: 32, tier: TrustTier.e),
+      ),
+      'Trust score 32 (E · Stop credit). Current due Rs 8,400 · 74 din purana.',
+    );
+    expect(
+      creditWarningFor(
+        customer(),
+        newAmountPaisa: 50000,
+        brokenPromises: 0,
+        now: now,
+        trust: const TrustScore(score: 55, tier: TrustTier.c),
+      ),
+      isNull,
+    );
+    expect(
+      creditWarningFor(
+        customer(),
+        newAmountPaisa: 50000,
+        brokenPromises: 0,
+        now: now,
+        trust: const TrustScore(score: 50),
+      ),
+      isNull,
+    );
   });
 }

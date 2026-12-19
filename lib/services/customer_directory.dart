@@ -2,6 +2,7 @@ import '../core/utils/date_format.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../models/customer.dart';
 import '../models/open_credit.dart';
+import '../models/scores.dart';
 import 'customer_status.dart';
 
 // Search, filters and sorting for the Customers Directory.
@@ -45,7 +46,8 @@ enum DirectorySort {
   highestDue,
   oldestDue,
   nameAZ,
-  recentActivity;
+  recentActivity,
+  trustLowFirst;
 
   String get label {
     switch (this) {
@@ -57,6 +59,8 @@ enum DirectorySort {
         return 'Name (A to Z)';
       case DirectorySort.recentActivity:
         return 'Recent activity';
+      case DirectorySort.trustLowFirst:
+        return 'Trust score (low first)';
     }
   }
 }
@@ -72,11 +76,15 @@ class DirectoryContext {
   /// Customers with a pending promise today.
   final Set<int> promiseTodayIds;
 
+  /// Trust scores by customer id (may be empty while they load).
+  final Map<int, TrustScore> trust;
+
   const DirectoryContext({
     required this.now,
     required this.graceDays,
     this.brokenPromiseIds = const {},
     this.promiseTodayIds = const {},
+    this.trust = const {},
   });
 }
 
@@ -109,12 +117,13 @@ bool matchesQuery(Customer customer, String query) {
 }
 
 /// "High risk" for now: owes money AND (broke their latest promise, is
-/// over their credit limit, or has udhaar more than 30 days overdue).
-/// When trust scores arrive, tiers D and E will count as high risk too.
+/// over their credit limit, has udhaar more than 30 days overdue, or has
+/// trust tier D or E).
 bool isHighRisk(Customer customer, DirectoryContext context) {
   if (!customer.owesMoney) return false;
   if (context.brokenPromiseIds.contains(customer.id)) return true;
   if (customer.isOverLimit) return true;
+  if (context.trust[customer.id]?.tier?.isRisky ?? false) return true;
   for (final OpenCredit credit in customer.openCredits) {
     if (daysBetween(credit.dueDate, context.now) > highRiskOverdueDays) {
       return true;
@@ -194,6 +203,11 @@ List<Customer> directoryList(
         order = a.lastActivityAt == null || b.lastActivityAt == null
             ? byDate(a.lastActivityAt, b.lastActivityAt)
             : b.lastActivityAt!.compareTo(a.lastActivityAt!);
+      case DirectorySort.trustLowFirst:
+        // Riskiest first. Not scored yet = 101, so they go last.
+        order = (context.trust[a.id]?.score ?? 101).compareTo(
+          context.trust[b.id]?.score ?? 101,
+        );
     }
     // Same? Then A to Z, so the order never jumps around.
     return order != 0 ? order : byName(a, b);

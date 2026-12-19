@@ -46,6 +46,9 @@ class PrivacyController extends ChangeNotifier {
   /// The amounts in the Reminders screens (one eye for all of them).
   static const String remindersId = 'reminders';
 
+  /// Every amount on the Analytics tab (one eye for all of them).
+  static const String analyticsId = 'analytics';
+
   /// Gives the current settings (hide amounts, auto-hide time...).
   final AppSettings Function() readSettings;
 
@@ -142,6 +145,10 @@ class PrivacyController extends ChangeNotifier {
       notifyListeners();
     });
   }
+
+  /// Before sharing a PDF or CSV (they show every amount): asks for the
+  /// fingerprint/PIN when that setting is on. True = go ahead.
+  Future<bool> confirmBeforeSharing() => _passAuth();
 
   Future<bool> _passAuth() async {
     if (!readSettings().requireAuthToReveal || _authPassed) return true;

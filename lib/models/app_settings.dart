@@ -51,6 +51,10 @@ class AppSettings {
   /// ("Rs 1,200 udhaar add hua · New balance Rs 5,600").
   final bool shareReceiptAfterEntry;
 
+  /// Analytics: a customer who owes money and hasn't had an entry for
+  /// this many days is "disappearing" (the biggest loss risk).
+  final int disappearingAfterDays;
+
   const AppSettings({
     this.shopName = 'Kohasar Mart',
     this.shopPhone = '',
@@ -71,6 +75,7 @@ class AppSettings {
     this.remindOnDueDate = true,
     this.overdueRepeatDays = 3,
     this.shareReceiptAfterEntry = false,
+    this.disappearingAfterDays = 15,
   });
 
   /// A copy with some settings changed; the rest stay the same.
@@ -94,6 +99,7 @@ class AppSettings {
     bool? remindOnDueDate,
     int? overdueRepeatDays,
     bool? shareReceiptAfterEntry,
+    int? disappearingAfterDays,
   }) {
     return AppSettings(
       shopName: shopName ?? this.shopName,
@@ -118,6 +124,8 @@ class AppSettings {
       overdueRepeatDays: overdueRepeatDays ?? this.overdueRepeatDays,
       shareReceiptAfterEntry:
           shareReceiptAfterEntry ?? this.shareReceiptAfterEntry,
+      disappearingAfterDays:
+          disappearingAfterDays ?? this.disappearingAfterDays,
     );
   }
 
@@ -143,6 +151,7 @@ class AppSettings {
       'remindOnDueDate': '$remindOnDueDate',
       'overdueRepeatDays': '$overdueRepeatDays',
       'shareReceiptAfterEntry': '$shareReceiptAfterEntry',
+      'disappearingAfterDays': '$disappearingAfterDays',
     };
   }
 
@@ -204,6 +213,10 @@ class AppSettings {
       shareReceiptAfterEntry: readBool(
         'shareReceiptAfterEntry',
         d.shareReceiptAfterEntry,
+      ),
+      disappearingAfterDays: readInt(
+        'disappearingAfterDays',
+        d.disappearingAfterDays,
       ),
     );
   }
