@@ -19,9 +19,11 @@ class AppDatabase {
   /// File name of the database.
   static const String fileName = 'udhaar_khata.db';
 
-  /// Before an upgrade, the old database is copied to this file, so the
-  /// data can be recovered even if something goes badly wrong.
-  static const String backupFileName = 'udhaar_khata_backup_before_v2.db';
+  /// Before an upgrade, the old database is copied to a file named after
+  /// its version (e.g. "udhaar_khata_backup_v2.db"), so the data can be
+  /// recovered even if something goes badly wrong.
+  static String backupFileName(int oldVersion) =>
+      'udhaar_khata_backup_v$oldVersion.db';
 
   /// Only set by tests: a different database engine and file to use.
   final DatabaseFactory? factoryOverride;
@@ -95,7 +97,10 @@ class AppDatabase {
       if (oldVersion == 0 || oldVersion >= schemaVersion) return;
 
       final Uint8List bytes = await factory.readDatabaseBytes(path);
-      await factory.writeDatabaseBytes(await _filePath(backupFileName), bytes);
+      await factory.writeDatabaseBytes(
+        await _filePath(backupFileName(oldVersion)),
+        bytes,
+      );
       debugPrint('Database v$oldVersion backed up before upgrading.');
     } catch (error) {
       // A failed backup must not stop the app from opening. The upgrade

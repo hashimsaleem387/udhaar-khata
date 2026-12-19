@@ -41,4 +41,14 @@ class AppColors {
 
   /// Background of the "You gave / You got" toggle.
   static const Color segmentBg = Color(0xFFE9EDF0);
+
+  // Customer status dots
+  /// Amber: payment due in the next few days.
+  static const Color dueSoon = Color(0xFFF9A825);
+
+  /// Purple: the customer broke their promise to pay.
+  static const Color brokenPromise = Color(0xFF6A1B9A);
+
+  /// Grey: owes money, but nothing is due yet.
+  static const Color onTrack = Color(0xFF90A4AE);
 }

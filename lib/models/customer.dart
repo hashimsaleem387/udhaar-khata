@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../core/utils/date_format.dart';
 import 'message_language.dart';
+import 'open_credit.dart';
 import 'reminder_channel.dart';
 
 /// One customer of the shop.
@@ -73,6 +74,9 @@ class Customer {
   /// The newest payment. Null if they never paid.
   final DateTime? lastPaymentAt;
 
+  /// The udhaar still unpaid (FIFO), oldest first, with due dates.
+  final List<OpenCredit> openCredits;
+
   const Customer({
     this.id,
     required this.name,
@@ -93,7 +97,19 @@ class Customer {
     this.oldestUnpaidAt,
     this.lastActivityAt,
     this.lastPaymentAt,
+    this.openCredits = const [],
   });
+
+  /// The earliest due date among the unpaid udhaar, or null if none.
+  DateTime? get earliestDueDate {
+    DateTime? earliest;
+    for (final OpenCredit credit in openCredits) {
+      if (earliest == null || credit.dueDate.isBefore(earliest)) {
+        earliest = credit.dueDate;
+      }
+    }
+    return earliest;
+  }
 
   /// First letter of the name, shown in the round avatar.
   /// Returns "?" if the name is empty, so the app never crashes on it.
@@ -150,6 +166,7 @@ class Customer {
   /// Builds a Customer from a database row.
   factory Customer.fromMap(Map<String, Object?> row) {
     final String? tagsJson = row['tags'] as String?;
+    final String? creditsJson = row['open_credits'] as String?;
     return Customer(
       id: row['id'] as int,
       name: row['name'] as String,
@@ -177,6 +194,12 @@ class Customer {
       oldestUnpaidAt: parseDateOrNull(row['oldest_unpaid_at']),
       lastActivityAt: parseDateOrNull(row['last_activity_at']),
       lastPaymentAt: parseDateOrNull(row['last_payment_at']),
+      openCredits: creditsJson == null
+          ? const []
+          : [
+              for (final Object? item in jsonDecode(creditsJson) as List)
+                OpenCredit.fromJson(item as Map<String, dynamic>),
+            ],
     );
   }
 
@@ -226,6 +249,7 @@ class Customer {
       oldestUnpaidAt: oldestUnpaidAt,
       lastActivityAt: lastActivityAt,
       lastPaymentAt: lastPaymentAt,
+      openCredits: openCredits,
     );
   }
 }

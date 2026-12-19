@@ -85,7 +85,7 @@ lib/
 test/                    Unit, widget and database tests
 ```
 
-### Database (version 2)
+### Database (version 3)
 
 All money is stored as **integer paisa** (Rs 1 = 100).
 
@@ -100,8 +100,8 @@ All money is stored as **integer paisa** (Rs 1 = 100).
 Balance = credit given − payments − write-offs ± adjustments (deleted
 entries are ignored). Payments clear the **oldest** udhaar first (FIFO).
 
-When a version 1 database is upgraded, the old file is first copied to
-`udhaar_khata_backup_before_v2.db`. The upgrade runs as a single step and
+When an older database is upgraded, the old file is first copied to
+`udhaar_khata_backup_v<old version>.db`. The upgrade runs as a single step and
 changes nothing if any part fails.
 
 ## App icon

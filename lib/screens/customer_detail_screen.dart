@@ -10,11 +10,13 @@ import '../data/customer_repository.dart';
 import '../data/ledger_repository.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
+import '../services/privacy_controller.dart';
 import '../services/whatsapp_service.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/ledger_entry_tile.dart';
+import '../widgets/masked_amount.dart';
 import 'customer_form_screen.dart';
 import 'entry_form_screen.dart';
 
@@ -44,6 +46,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   bool _loading = true;
   bool _loadFailed = false;
+
+  /// All of this customer's amounts share one privacy id (one eye).
+  String get _privacyId => PrivacyController.customerId(_customer.id!);
 
   @override
   void initState() {
@@ -314,8 +319,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             Text(balanceLabel, style: AppTextStyles.small),
             // `.abs()` removes the minus sign: an advance of -200
             // is shown as "Rs 200" with the label "Advance".
-            Text(
-              formatMoney(_customer.balancePaisa.abs()),
+            // This eye also shows/hides every amount in the history.
+            MaskedAmount(
+              amountPaisa: _customer.balancePaisa.abs(),
+              id: _privacyId,
               style: AppTextStyles.amountLarge.copyWith(color: balanceColor),
             ),
           ],
@@ -363,6 +370,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               final LedgerEntry entry = _entries[index];
               return LedgerEntryTile(
                 entry: entry,
+                privacyId: _privacyId,
                 onLongPress: () => _deleteEntry(entry),
               );
             },

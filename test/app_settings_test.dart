@@ -1,0 +1,54 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:udhaar_khata/core/utils/date_format.dart';
+import 'package:udhaar_khata/models/app_settings.dart';
+
+/// Tests for the settings object and the "how long ago" text.
+void main() {
+  test('defaults match the plan', () {
+    const AppSettings s = AppSettings();
+    expect(s.globalDefaultDueDays, 7);
+    expect(s.graceDays, 1);
+    expect(s.quietHoursStartMinutes, 21 * 60);
+    expect(s.quietHoursEndMinutes, 9 * 60);
+    expect(s.hideAmountsByDefault, isTrue);
+    expect(s.autoHideSeconds, 10);
+    expect(s.appLockEnabled, isFalse);
+  });
+
+  test('toMap and fromMap keep every setting', () {
+    const AppSettings s = AppSettings(
+      shopName: 'Test',
+      graceDays: 3,
+      blockScreenshots: true,
+      dailyDigestMinutes: 8 * 60 + 30,
+    );
+    final AppSettings back = AppSettings.fromMap(s.toMap());
+    expect(back.toMap(), s.toMap());
+  });
+
+  test('broken saved values fall back to the defaults', () {
+    final AppSettings s = AppSettings.fromMap({
+      'graceDays': 'abc',
+      'appLockEnabled': 'maybe',
+    });
+    expect(s.graceDays, 1);
+    expect(s.appLockEnabled, isFalse);
+  });
+
+  test('copyWith changes only what is given', () {
+    const AppSettings s = AppSettings(shopName: 'Kohasar Mart');
+    final AppSettings changed = s.copyWith(appLockEnabled: true);
+    expect(changed.appLockEnabled, isTrue);
+    expect(changed.shopName, 'Kohasar Mart');
+    expect(changed.autoHideSeconds, 10);
+  });
+
+  test('"how long ago" text', () {
+    final DateTime now = DateTime(2026, 12, 19, 15);
+    expect(formatRelativeDay(DateTime(2026, 12, 19, 8), now), 'today');
+    expect(formatRelativeDay(DateTime(2026, 12, 18, 23), now), 'yesterday');
+    expect(formatRelativeDay(DateTime(2026, 12, 14), now), '5 days ago');
+    expect(formatRelativeDay(DateTime(2026, 12, 1), now), '1 Dec 2026');
+  });
+}

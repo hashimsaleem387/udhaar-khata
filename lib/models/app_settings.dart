@@ -49,6 +49,43 @@ class AppSettings {
     this.dailyDigestMinutes = 10 * 60,
   });
 
+  /// A copy with some settings changed; the rest stay the same.
+  AppSettings copyWith({
+    String? shopName,
+    String? shopPhone,
+    String? paymentInfo,
+    int? globalDefaultDueDays,
+    int? graceDays,
+    int? quietHoursStartMinutes,
+    int? quietHoursEndMinutes,
+    int? maxRemindersPerCustomerPerWeek,
+    bool? hideAmountsByDefault,
+    int? autoHideSeconds,
+    bool? requireAuthToReveal,
+    bool? blockScreenshots,
+    bool? appLockEnabled,
+    int? dailyDigestMinutes,
+  }) {
+    return AppSettings(
+      shopName: shopName ?? this.shopName,
+      shopPhone: shopPhone ?? this.shopPhone,
+      paymentInfo: paymentInfo ?? this.paymentInfo,
+      globalDefaultDueDays: globalDefaultDueDays ?? this.globalDefaultDueDays,
+      graceDays: graceDays ?? this.graceDays,
+      quietHoursStartMinutes:
+          quietHoursStartMinutes ?? this.quietHoursStartMinutes,
+      quietHoursEndMinutes: quietHoursEndMinutes ?? this.quietHoursEndMinutes,
+      maxRemindersPerCustomerPerWeek:
+          maxRemindersPerCustomerPerWeek ?? this.maxRemindersPerCustomerPerWeek,
+      hideAmountsByDefault: hideAmountsByDefault ?? this.hideAmountsByDefault,
+      autoHideSeconds: autoHideSeconds ?? this.autoHideSeconds,
+      requireAuthToReveal: requireAuthToReveal ?? this.requireAuthToReveal,
+      blockScreenshots: blockScreenshots ?? this.blockScreenshots,
+      appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      dailyDigestMinutes: dailyDigestMinutes ?? this.dailyDigestMinutes,
+    );
+  }
+
   /// Every setting as "key -> text", ready to save.
   Map<String, String> toMap() {
     return {

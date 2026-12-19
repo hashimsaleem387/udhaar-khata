@@ -8,6 +8,7 @@ import 'package:udhaar_khata/data/activity_log_repository.dart';
 import 'package:udhaar_khata/data/app_database.dart';
 import 'package:udhaar_khata/data/customer_repository.dart';
 import 'package:udhaar_khata/data/ledger_repository.dart';
+import 'package:udhaar_khata/data/schema.dart';
 import 'package:udhaar_khata/data/settings_repository.dart';
 import 'package:udhaar_khata/data/template_repository.dart';
 import 'package:udhaar_khata/models/activity_log_entry.dart';
@@ -131,6 +132,13 @@ void main() {
       expect(zahid.oldestUnpaidAt, DateTime(2026, 12, 1, 12));
       expect(zahid.lastPaymentAt, DateTime(2026, 12, 6, 12));
 
+      // Open udhaar with due dates: Rs 700 left of 1 Dec (due 8 Dec)
+      // and all Rs 500 of 5 Dec (due 12 Dec).
+      expect(zahid.openCredits.map((c) => (c.dueDate, c.remainingPaisa)), [
+        (DateTime(2026, 12, 8), 70000),
+        (DateTime(2026, 12, 12), 50000),
+      ]);
+
       // New ids continue after the old ones.
       final int newId = await ledger.addEntry(
         LedgerEntry(
@@ -144,7 +152,7 @@ void main() {
 
       // The old table is gone, the templates exist, the upgrade is logged.
       final Database db = await appDb.database;
-      expect(await db.getVersion(), 2);
+      expect(await db.getVersion(), schemaVersion);
       final tables = await db.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table'",
       );
@@ -177,6 +185,38 @@ void main() {
       expect(await TemplateRepository(second).getTemplates(), hasLength(7));
       await second.close();
     });
+  });
+
+  test('upgrade from version 2 fills in the open udhaar', () async {
+    // Make a current database with data, then turn it back into a
+    // version 2 database: remove the version 3 column, set version 2.
+    final AppDatabase current = openAppDb('v2.db');
+    final int id = await CustomerRepository(
+      current,
+    ).insertCustomer(Customer(name: 'Bilal', createdAt: DateTime(2026, 12, 1)));
+    await LedgerRepository(current).addEntry(
+      LedgerEntry(
+        customerId: id,
+        type: EntryType.creditGiven,
+        amountPaisa: 50000,
+        createdAt: DateTime(2026, 12, 2),
+      ),
+    );
+    final Database raw = await current.database;
+    await raw.execute('ALTER TABLE customers DROP COLUMN open_credits');
+    await raw.setVersion(2);
+    await current.close();
+
+    // Opening it again runs the 2 -> 3 upgrade.
+    final AppDatabase upgraded = openAppDb('v2.db');
+    final Customer bilal = (await CustomerRepository(
+      upgraded,
+    ).getCustomer(id))!;
+    expect(bilal.balancePaisa, 50000);
+    expect(bilal.openCredits.single.remainingPaisa, 50000);
+    expect(bilal.openCredits.single.dueDate, DateTime(2026, 12, 9));
+    expect(await (await upgraded.database).getVersion(), schemaVersion);
+    await upgraded.close();
   });
 
   group('repositories on a new database', () {

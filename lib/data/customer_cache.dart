@@ -1,10 +1,14 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../models/ledger_entry.dart';
+import '../models/open_credit.dart';
 import '../services/ledger_calculator.dart';
 
 // Keeps the cached numbers on each customer (balance, oldest unpaid
-// udhaar, last activity, last payment) in step with their ledger.
+// udhaar, last activity, last payment, open udhaar with due dates) in
+// step with their ledger.
 //
 // Every time an entry is added, edited or deleted, the repository calls
 // `refreshCustomerCache` in the SAME database transaction, so the cache
@@ -29,6 +33,14 @@ Future<void> refreshCustomerCache(DatabaseExecutor db, int customerId) async {
       'oldest_unpaid_at': summary.oldestUnpaidAt?.toIso8601String(),
       'last_activity_at': summary.lastActivityAt?.toIso8601String(),
       'last_payment_at': summary.lastPaymentAt?.toIso8601String(),
+      // The unpaid udhaar with their due dates, as JSON text.
+      'open_credits': jsonEncode([
+        for (final CreditAllocation c in summary.openCredits)
+          OpenCredit(
+            dueDate: c.dueDate,
+            remainingPaisa: c.remainingPaisa,
+          ).toJson(),
+      ]),
     },
     where: 'id = ?',
     whereArgs: [customerId],

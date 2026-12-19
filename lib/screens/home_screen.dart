@@ -4,21 +4,28 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/customer_search.dart';
 import '../data/customer_repository.dart';
+import '../data/promise_repository.dart';
 import '../models/customer.dart';
+import '../services/customer_status.dart';
+import '../services/privacy_controller.dart';
+import '../services/settings_controller.dart';
 import '../widgets/customer_tile.dart';
+import '../widgets/customers_on_udhaar_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/search_field.dart';
-import '../widgets/summary_card.dart';
+import '../widgets/total_outstanding_card.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
+import 'privacy_settings_screen.dart';
 
 /// The first screen:
-/// - top: total udhaar ("You will get Rs X from N customers")
-/// - search box to find a customer by name
-/// - list of customers, sorted by highest balance (or A to Z)
+/// - "Total Udhaar Outstanding" (hidden behind the eye) and the overdue part
+/// - "Customers on Udhaar": how many owe, how many are overdue, promises today
+/// - search box and the customer list, each row with a status dot and
+///   its own eye
 ///
-/// It is a StatefulWidget because the list changes: it fills in when the
-/// customers are loaded, and changes as you search or sort.
+/// The cards scroll away with the list, so small phones still have room
+/// for the customers.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -29,6 +36,12 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   /// ALL customers loaded from the database (not filtered).
   List<Customer> _customers = [];
+
+  /// Customers whose latest promise was broken (purple dot).
+  Set<int> _brokenPromiseIds = {};
+
+  /// Pending promises that fall on today.
+  int _promisesDueToday = 0;
 
   /// What is typed in the search box.
   String _query = '';
@@ -47,17 +60,35 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // Load the saved customers once, when the screen opens.
     _loadCustomers();
+    // Redraw when a setting changes (e.g. grace days).
+    SettingsController.instance.addListener(_onSettingsChanged);
   }
 
-  /// Reads all customers (not archived ones) and redraws the screen.
+  @override
+  void dispose() {
+    SettingsController.instance.removeListener(_onSettingsChanged);
+    super.dispose();
+  }
+
+  void _onSettingsChanged() => setState(() {});
+
+  /// Reads customers and promise info, then redraws the screen.
   Future<void> _loadCustomers() async {
     try {
+      // Three small reads: customers, broken promises, promises today.
       final List<Customer> customers = await CustomerRepository.instance
           .getCustomers();
+      final Set<int> broken = await PromiseRepository.instance
+          .customerIdsWithBrokenPromise();
+      final int promisesToday = await PromiseRepository.instance.countPendingOn(
+        DateTime.now(),
+      );
       // The user may have left the screen while we were loading.
       if (!mounted) return;
       setState(() {
         _customers = customers;
+        _brokenPromiseIds = broken;
+        _promisesDueToday = promisesToday;
         _loading = false;
         _loadFailed = false;
       });
@@ -83,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Opens a customer's detail screen. They may add entries, edit or
-  /// delete there, so always reload when coming back.
+  /// archive there, so always reload when coming back.
   Future<void> _openCustomer(Customer customer) async {
     // Hide the keyboard if the search box was open.
     FocusScope.of(context).unfocus();
@@ -96,40 +127,67 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadCustomers();
   }
 
+  void _openPrivacySettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const PrivacySettingsScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // The total always counts ALL customers, even while searching.
-    // Only customers who owe money are added (advances are skipped).
-    final List<Customer> owing = _customers.where((c) => c.owesMoney).toList();
-    final int total = owing.fold(0, (sum, c) => sum + c.balancePaisa);
+    final int graceDays = SettingsController.instance.settings.graceDays;
+    final DateTime now = DateTime.now();
+
+    // The cards always count ALL customers, even while searching.
+    final PortfolioSummary summary = PortfolioSummary.from(
+      _customers,
+      now: now,
+      graceDays: graceDays,
+    );
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Udhaar Khata'),
-        actions: [_buildSortMenu()],
+        actions: [_buildShowAllButton(), _buildSortMenu(), _buildMoreMenu()],
       ),
-      body: Column(
-        children: [
-          Padding(
+      // CustomScrollView = one scrolling area made of pieces ("slivers"):
+      // the cards and search box, then the list.
+      body: CustomScrollView(
+        // Scrolling the list hides the keyboard.
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverPadding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.md,
               AppSpacing.md,
-              AppSpacing.sm,
+              0,
             ),
-            child: SummaryCard(total: total, customersOwing: owing.length),
+            sliver: SliverList.list(
+              children: [
+                TotalOutstandingCard(
+                  totalPaisa: summary.totalOutstandingPaisa,
+                  overduePaisa: summary.overduePaisa,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                CustomersOnUdhaarCard(
+                  customersOwing: summary.customersOwing,
+                  overdueCustomers: summary.overdueCustomers,
+                  promisesDueToday: _promisesDueToday,
+                ),
+                // Only show the search box once there are customers.
+                if (_customers.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  SearchField(
+                    hintText: 'Search customer by name',
+                    onChanged: (text) => setState(() => _query = text),
+                  ),
+                ],
+              ],
+            ),
           ),
-          // Only show the search box once there are customers to search.
-          if (_customers.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: SearchField(
-                hintText: 'Search customer by name',
-                onChanged: (text) => setState(() => _query = text),
-              ),
-            ),
-          // Expanded lets the list take all the space left.
-          Expanded(child: _buildList()),
+          ..._buildListSlivers(now, graceDays),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -137,6 +195,24 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: const Icon(Icons.person_add),
         label: const Text('Add customer'),
       ),
+    );
+  }
+
+  /// The eye in the app bar: "Show all" / "Hide all" amounts.
+  /// Not shown when the "Hide amounts" setting is off.
+  Widget _buildShowAllButton() {
+    final PrivacyController privacy = PrivacyController.instance;
+    return ListenableBuilder(
+      listenable: privacy,
+      builder: (context, _) {
+        if (!privacy.enabled) return const SizedBox.shrink();
+        final bool showing = privacy.allRevealed;
+        return IconButton(
+          icon: Icon(showing ? Icons.visibility_off : Icons.visibility),
+          tooltip: showing ? 'Hide all amounts' : 'Show all amounts',
+          onPressed: showing ? privacy.hideAll : privacy.revealAll,
+        );
+      },
     );
   }
 
@@ -160,23 +236,49 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// The ⋮ menu in the app bar.
+  Widget _buildMoreMenu() {
+    return PopupMenuButton<void>(
+      tooltip: 'More',
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          onTap: _openPrivacySettings,
+          child: const ListTile(
+            leading: Icon(Icons.shield_outlined),
+            title: Text('Privacy & security'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ],
+    );
+  }
+
   /// The part under the search box: spinner, a message, or the list.
-  Widget _buildList() {
+  List<Widget> _buildListSlivers(DateTime now, int graceDays) {
+    // A message that fills the rest of the screen.
+    List<Widget> message(Widget child) => [
+      SliverFillRemaining(hasScrollBody: false, child: child),
+    ];
+
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return message(const Center(child: CircularProgressIndicator()));
     }
     if (_loadFailed) {
-      return const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Could not load customers',
-        message: 'Close the app and open it again.',
+      return message(
+        const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Could not load customers',
+          message: 'Close the app and open it again.',
+        ),
       );
     }
     if (_customers.isEmpty) {
-      return const EmptyState(
-        icon: Icons.people_outline,
-        title: 'No customers yet',
-        message: 'Tap "Add customer" below to add your first customer.',
+      return message(
+        const EmptyState(
+          icon: Icons.people_outline,
+          title: 'No customers yet',
+          message: 'Tap "Add customer" below to add your first customer.',
+        ),
       );
     }
 
@@ -187,48 +289,55 @@ class _HomeScreenState extends State<HomeScreen> {
       sort: _sort,
     );
     if (shown.isEmpty) {
-      return EmptyState(
-        icon: Icons.search_off,
-        title: 'No customer named "${_query.trim()}"',
-        message: 'Check the spelling, or add them as a new customer.',
+      return message(
+        EmptyState(
+          icon: Icons.search_off,
+          title: 'No customer named "${_query.trim()}"',
+          message: 'Check the spelling, or add them as a new customer.',
+        ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // e.g. "7 customers · Highest balance first"
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.sm,
-            AppSpacing.md,
-            0,
-          ),
+    return [
+      // e.g. "7 customers · Highest balance first"
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          0,
+        ),
+        sliver: SliverToBoxAdapter(
           child: Text(
             '${shown.length} '
             '${shown.length == 1 ? 'customer' : 'customers'} · ${_sort.label}',
             style: AppTextStyles.label,
           ),
         ),
-        Expanded(
-          child: ListView.builder(
-            // Scrolling the list hides the keyboard.
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            // Space at the bottom so the last row isn't hidden behind
-            // the "Add customer" button.
-            padding: const EdgeInsets.only(bottom: 88),
-            itemCount: shown.length,
-            itemBuilder: (context, index) {
-              final Customer customer = shown[index];
-              return CustomerTile(
-                customer: customer,
-                onTap: () => _openCustomer(customer),
-              );
-            },
-          ),
+      ),
+      // Space at the bottom so the last row isn't hidden behind the
+      // "Add customer" button.
+      SliverPadding(
+        padding: const EdgeInsets.only(bottom: 88),
+        // SliverList.builder only builds the rows you can see (lazy),
+        // so long lists stay fast.
+        sliver: SliverList.builder(
+          itemCount: shown.length,
+          itemBuilder: (context, index) {
+            final Customer customer = shown[index];
+            return CustomerTile(
+              customer: customer,
+              status: statusOf(
+                customer,
+                now: now,
+                graceDays: graceDays,
+                hasBrokenPromise: _brokenPromiseIds.contains(customer.id),
+              ),
+              onTap: () => _openCustomer(customer),
+            );
+          },
         ),
-      ],
-    );
+      ),
+    ];
   }
 }

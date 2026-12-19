@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_styles.dart';
-import '../core/utils/money_format.dart';
+import '../core/utils/date_format.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../models/customer.dart';
+import '../services/customer_status.dart';
+import '../services/privacy_controller.dart';
 import 'customer_avatar.dart';
+import 'masked_amount.dart';
+import 'status_dot.dart';
 
-/// One row in the customer list: avatar, name, phone and balance.
+/// One row in the customer list: avatar with a status dot, name, phone,
+/// last activity, and the balance behind its own eye.
 ///
 /// The row doesn't decide what happens on tap: the screen passes `onTap`.
 /// That way the home screen can open the detail screen AND reload the
@@ -15,27 +20,50 @@ import 'customer_avatar.dart';
 class CustomerTile extends StatelessWidget {
   final Customer customer;
 
+  /// The coloured dot: cleared, due soon, overdue...
+  final CustomerStatus status;
+
   /// What to do when the row is tapped.
   final VoidCallback onTap;
 
-  const CustomerTile({super.key, required this.customer, required this.onTap});
+  const CustomerTile({
+    super.key,
+    required this.customer,
+    required this.status,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    // Read the phone into a local variable so Dart knows it can't change
+    // Read these into local variables so Dart knows they can't change
     // between the null check and the use below.
     final String? phone = customer.phone;
+    final DateTime? lastActivity = customer.lastActivityAt;
+
+    // e.g. "0300-1234567 · last entry 3 days ago"
+    final String details = [
+      if (phone != null) PakistaniPhone.display(phone),
+      if (lastActivity != null)
+        'last entry ${formatRelativeDay(lastActivity, DateTime.now())}',
+    ].join(' · ');
 
     return ListTile(
-      leading: CustomerAvatar(customer: customer),
+      // The status dot sits on the bottom-right corner of the avatar.
+      leading: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          CustomerAvatar(customer: customer),
+          Positioned(right: -2, bottom: -2, child: StatusDot(status: status)),
+        ],
+      ),
       title: Text(customer.name, style: AppTextStyles.bodyBold),
-      // Only show the phone line if the customer has a phone number.
-      subtitle: phone == null
+      subtitle: details.isEmpty
           ? null
-          : Text(PakistaniPhone.display(phone), style: AppTextStyles.small),
-      trailing: Text(
+          : Text(details, style: AppTextStyles.small),
+      trailing: MaskedAmount(
         // `.abs()` hides the minus sign of an advance (-200 -> 200).
-        formatMoney(customer.balancePaisa.abs()),
+        amountPaisa: customer.balancePaisa.abs(),
+        id: PrivacyController.customerId(customer.id!),
         // Red when they owe you; green when settled or paid in advance.
         style: AppTextStyles.amount.copyWith(
           color: customer.owesMoney ? AppColors.gave : AppColors.got,

@@ -14,10 +14,11 @@ import 'default_templates.dart';
 //   1  customers + transactions (whole rupees)
 //   2  ledger in paisa, soft delete, promises, reminders, templates,
 //      activity log, settings, and cached balances on customers
+//   3  customers.open_credits: cached unpaid udhaar with due dates
 
 /// The newest version. Raise it (and add a step in `upgradeSchema`)
 /// whenever the tables change.
-const int schemaVersion = 2;
+const int schemaVersion = 3;
 
 /// The customer columns added in version 2. Used both to make a new
 /// table and to add the columns to an old one, so they always match.
@@ -40,6 +41,11 @@ const List<String> _customerColumnsV2 = [
   'last_payment_at TEXT',
 ];
 
+/// Customer columns added in version 3.
+const List<String> _customerColumnsV3 = [
+  "open_credits TEXT NOT NULL DEFAULT '[]'",
+];
+
 /// Builds a brand-new database (first install).
 Future<void> createSchema(Database db, int version) async {
   await db.execute('''
@@ -48,17 +54,33 @@ Future<void> createSchema(Database db, int version) async {
       name        TEXT NOT NULL,
       phone       TEXT,
       created_at  TEXT NOT NULL,
-      ${_customerColumnsV2.join(',\n      ')}
+      ${[..._customerColumnsV2, ..._customerColumnsV3].join(',\n      ')}
     )
   ''');
   await _createV2Tables(db);
 }
 
-/// Upgrades an older database step by step, e.g. 1 -> 2.
+/// Upgrades an older database step by step, e.g. 1 -> 2 -> 3.
 /// sqflite runs this inside a transaction: if any step fails, NOTHING
 /// changes and the old data stays exactly as it was.
 Future<void> upgradeSchema(Database db, int oldVersion, int newVersion) async {
   if (oldVersion < 2) await _upgradeV1ToV2(db);
+  if (oldVersion < 3) await _upgradeV2ToV3(db);
+
+  // Fill in the cached numbers with the newest rules, then note the
+  // upgrade in the activity log.
+  await refreshAllCustomerCaches(db);
+  await db.insert('activity_log', {
+    'timestamp': DateTime.now().toIso8601String(),
+    'action': ActivityAction.databaseUpgrade,
+    'new_value': jsonEncode({'from': oldVersion, 'to': newVersion}),
+  });
+}
+
+Future<void> _upgradeV2ToV3(Database db) async {
+  for (final String column in _customerColumnsV3) {
+    await db.execute('ALTER TABLE customers ADD COLUMN $column');
+  }
 }
 
 Future<void> _upgradeV1ToV2(Database db) async {
@@ -107,15 +129,8 @@ Future<void> _upgradeV1ToV2(Database db) async {
   ''');
 
   // 4. The old table is no longer needed (its data is in the ledger now).
+  //    The cached balances are filled in at the end of `upgradeSchema`.
   await db.execute('DROP TABLE transactions');
-
-  // 5. Fill in the cached balances, and note the upgrade in the log.
-  await refreshAllCustomerCaches(db);
-  await db.insert('activity_log', {
-    'timestamp': DateTime.now().toIso8601String(),
-    'action': ActivityAction.databaseUpgrade,
-    'new_value': jsonEncode({'from': 1, 'to': 2}),
-  });
 }
 
 /// All the tables that are new in version 2, plus their indexes and the

@@ -1,0 +1,42 @@
+import 'package:flutter/foundation.dart';
+
+import '../data/settings_repository.dart';
+import '../models/app_settings.dart';
+
+/// Holds the current settings for the whole app, and tells every screen
+/// that listens when they change.
+///
+/// `ChangeNotifier` is built into Flutter: call `notifyListeners()` and
+/// every widget listening (e.g. with `ListenableBuilder`) redraws.
+class SettingsController extends ChangeNotifier {
+  SettingsController(this._repository);
+
+  static final SettingsController instance = SettingsController(
+    SettingsRepository.instance,
+  );
+
+  final SettingsRepository _repository;
+
+  AppSettings _settings = const AppSettings();
+
+  /// The current settings (the defaults until `load` has run).
+  AppSettings get settings => _settings;
+
+  /// Reads the saved settings. Called once when the app starts.
+  /// If the database can't be read, the defaults stay in use.
+  Future<void> load() async {
+    try {
+      _settings = await _repository.load();
+    } catch (error) {
+      debugPrint('Could not load settings: $error');
+    }
+    notifyListeners();
+  }
+
+  /// Saves new settings and tells every listener.
+  Future<void> update(AppSettings settings) async {
+    await _repository.save(settings);
+    _settings = settings;
+    notifyListeners();
+  }
+}

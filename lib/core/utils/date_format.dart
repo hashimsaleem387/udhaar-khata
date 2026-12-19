@@ -43,6 +43,16 @@ int daysBetween(DateTime from, DateTime to) {
   return b.difference(a).inDays;
 }
 
+/// A short "how long ago": "today", "yesterday", "5 days ago", or the
+/// date itself when it is a week or more ago.
+String formatRelativeDay(DateTime date, DateTime now) {
+  final int days = daysBetween(date, now);
+  if (days <= 0) return 'today';
+  if (days == 1) return 'yesterday';
+  if (days < 7) return '$days days ago';
+  return formatDate(date);
+}
+
 /// Reads a date saved as text, or null if there is none.
 DateTime? parseDateOrNull(Object? value) =>
     value == null ? null : DateTime.parse(value as String);
