@@ -21,8 +21,14 @@ All data is saved on the phone itself: no internet or account needed.
 - Balance is always calculated from the history, never typed in, and cached for speed
 - Advance payments (customer paid extra) shown separately in green
 
+**Privacy**
+- Amounts hidden as `Rs ••••••` until you tap the eye; they hide again after 10 seconds and when the app goes to the background
+- One eye per customer, plus Show all / Hide all in the app bar
+- Optional: fingerprint/PIN before showing amounts, app lock, and blocking screenshots (Privacy & security in the ⋮ menu)
+
 **Home screen**
-- Total udhaar: "You will get Rs X from N customers"
+- "Total Udhaar Outstanding" with the overdue part, and "Customers on Udhaar" (overdue count, promises due today)
+- A coloured status dot on each customer: green cleared, grey not due yet, amber due soon, red overdue, purple broke a promise
 - Search customers by name while typing
 - Sort by highest balance (default) or by name A to Z
 
@@ -66,6 +72,7 @@ upgrading `sqflite_common_ffi_web`.
 | `sqflite_common_ffi_web` | The same database in the browser (web build) |
 | `path` | Builds the database file path |
 | `intl` | Number formatting (`Rs 12,400`) |
+| `local_auth` | Fingerprint / phone PIN for app lock and showing amounts |
 | `url_launcher` | Opens WhatsApp for reminders |
 | `google_fonts` | Inter font |
 | `sqflite_common_ffi` (tests only) | Real SQLite in tests, to check database upgrades |
