@@ -9,6 +9,7 @@ import '../services/customer_status.dart';
 import '../services/privacy_controller.dart';
 import 'customer_avatar.dart';
 import 'masked_amount.dart';
+import 'status_badge.dart';
 import 'status_dot.dart';
 
 /// One row in the customer list: avatar with a status dot, name, phone,
@@ -26,11 +27,16 @@ class CustomerTile extends StatelessWidget {
   /// What to do when the row is tapped.
   final VoidCallback onTap;
 
+  /// Also show the status in words ("Overdue") under the name.
+  /// The Customers Directory uses this; Home only shows the dot.
+  final bool showStatusBadge;
+
   const CustomerTile({
     super.key,
     required this.customer,
     required this.status,
     required this.onTap,
+    this.showStatusBadge = false,
   });
 
   @override
@@ -57,9 +63,7 @@ class CustomerTile extends StatelessWidget {
         ],
       ),
       title: Text(customer.name, style: AppTextStyles.bodyBold),
-      subtitle: details.isEmpty
-          ? null
-          : Text(details, style: AppTextStyles.small),
+      subtitle: _buildSubtitle(details),
       trailing: MaskedAmount(
         // `.abs()` hides the minus sign of an advance (-200 -> 200).
         amountPaisa: customer.balancePaisa.abs(),
@@ -70,6 +74,23 @@ class CustomerTile extends StatelessWidget {
         ),
       ),
       onTap: onTap,
+    );
+  }
+
+  /// The line(s) under the name: details, and the badge if wanted.
+  Widget? _buildSubtitle(String details) {
+    final Widget? text = details.isEmpty
+        ? null
+        : Text(details, style: AppTextStyles.small);
+    if (!showStatusBadge) return text;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // `?text` = put it in the list only if it is not null.
+        ?text,
+        const SizedBox(height: 4),
+        StatusBadge(status: status),
+      ],
     );
   }
 }

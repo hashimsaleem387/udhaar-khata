@@ -8,28 +8,37 @@ import '../core/utils/money_format.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../data/customer_repository.dart';
 import '../data/ledger_repository.dart';
+import '../data/promise_repository.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
+import '../models/payment_promise.dart';
+import '../services/customer_status.dart';
+import '../services/ledger_timeline.dart';
 import '../services/privacy_controller.dart';
-import '../services/whatsapp_service.dart';
+import '../services/settings_controller.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/contact_actions.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/ledger_entry_tile.dart';
 import '../widgets/masked_amount.dart';
+import '../widgets/reason_dialog.dart';
+import '../widgets/status_badge.dart';
 import 'customer_form_screen.dart';
+import 'customer_settings_screen.dart';
 import 'entry_form_screen.dart';
 
-/// One customer's khata:
-/// - top: avatar, name, phone and balance
-/// - middle: history of every udhaar and payment, newest first
-/// - bottom: "Udhaar given" and "Payment received" buttons
-/// - app bar: Edit and Archive
+/// One customer's khata (ledger):
+/// - header: name, phone, status, balance behind the eye, how long the
+///   oldest udhaar has been waiting, and their next promise
+/// - action row: Call · WhatsApp · SMS · Settings
+/// - timeline: entries grouped by day, newest first, with the balance
+///   after each one; tap an entry to edit or delete it (with a reason)
+/// - bottom: the two big buttons "Udhaar Diya" and "Payment Mili"
+/// - app bar: Edit details, and Archive (or Restore when archived)
 class CustomerDetailScreen extends StatefulWidget {
-  // F: data for this customer
   final Customer customer;
 
-  // R: must receive the customer to show
   const CustomerDetailScreen({super.key, required this.customer});
 
   @override
@@ -41,8 +50,14 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   /// entry, because the balance changes).
   late Customer _customer;
 
-  /// This customer's entries, newest first (deleted ones left out).
-  List<LedgerEntry> _entries = [];
+  /// The timeline: days, newest first.
+  List<TimelineDay> _timeline = [];
+
+  /// Their soonest pending promise, or null.
+  PaymentPromise? _nextPromise;
+
+  /// True if their latest promise was broken (purple status).
+  bool _brokePromise = false;
 
   bool _loading = true;
   bool _loadFailed = false;
@@ -57,17 +72,22 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     _loadData();
   }
 
-  /// Reads the customer (for the new balance) and their history again.
+  /// Reads the customer (for the new balance), entries and promises.
   Future<void> _loadData() async {
     final int id = _customer.id!;
     try {
       final Customer? fresh = await CustomerRepository.instance.getCustomer(id);
       final List<LedgerEntry> entries = await LedgerRepository.instance
           .getEntries(id);
+      final PromiseRepository promises = PromiseRepository.instance;
+      final PaymentPromise? next = await promises.nextPendingFor(id);
+      final Set<int> broken = await promises.customerIdsWithBrokenPromise();
       if (!mounted) return;
       setState(() {
         if (fresh != null) _customer = fresh;
-        _entries = entries;
+        _timeline = buildTimeline(entries);
+        _nextPromise = next;
+        _brokePromise = broken.contains(id);
         _loading = false;
         _loadFailed = false;
       });
@@ -81,13 +101,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
   }
 
-  /// Opens the form filled in with this customer, then reloads.
-  Future<void> _edit() async {
+  /// Opens a screen; if it says something was saved, reload.
+  Future<void> _openAndReload(Widget screen) async {
     final bool? saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (context) => CustomerFormScreen(customer: _customer),
-      ),
+      MaterialPageRoute(builder: (context) => screen),
     );
     if (saved == true) await _loadData();
   }
@@ -100,7 +118,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       title: 'Archive customer?',
       message:
           '${_customer.name} will be hidden from your lists. '
-          'Their khata is kept, and you can bring them back later.',
+          'Their khata is kept, and you can bring them back from '
+          'Customers → Archived.',
       confirmText: 'Archive',
       isDanger: true,
     );
@@ -108,43 +127,83 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
     await CustomerRepository.instance.archiveCustomer(_customer.id!);
     if (!mounted) return;
-
     // The SnackBar belongs to the whole app, so it stays visible on the
-    // home screen after we go back.
+    // list after we go back.
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text('${_customer.name} archived')));
     Navigator.pop(context);
   }
 
-  /// Opens the udhaar/payment form. Reloads if something was saved.
-  Future<void> _addEntry(EntryType type) async {
-    final bool? saved = await Navigator.push<bool>(
+  /// Brings an archived customer back into the lists.
+  Future<void> _restore() async {
+    await CustomerRepository.instance.unarchiveCustomer(_customer.id!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
       context,
-      MaterialPageRoute(
-        builder: (context) => EntryFormScreen(customer: _customer, type: type),
-      ),
-    );
-    if (saved == true) await _loadData();
+    ).showSnackBar(SnackBar(content: Text('${_customer.name} restored')));
+    await _loadData();
   }
 
-  /// Asks first, then hides one entry (e.g. typed by mistake).
+  /// Opens the udhaar/payment form for a new entry.
+  Future<void> _addEntry(EntryType type) =>
+      _openAndReload(EntryFormScreen(customer: _customer, type: type));
+
+  /// Shows Edit / Delete for one entry.
+  Future<void> _showEntryActions(LedgerEntry entry) async {
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                '${entry.type.label} · ${formatDate(entry.createdAt)}',
+                style: AppTextStyles.bodyBold,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Edit'),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: AppColors.gave),
+              title: const Text('Delete'),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'edit') {
+      await _openAndReload(
+        EntryFormScreen(customer: _customer, type: entry.type, entry: entry),
+      );
+    } else if (choice == 'delete') {
+      await _deleteEntry(entry);
+    }
+  }
+
+  /// Asks why, then hides one entry (e.g. typed by mistake).
   /// An "Undo" button on the message brings it straight back.
   Future<void> _deleteEntry(LedgerEntry entry) async {
-    final bool confirmed = await showConfirmDialog(
+    final String? reason = await showReasonDialog(
       context,
       title: 'Delete entry?',
       message:
           '${entry.type.label} of ${formatMoney(entry.amountPaisa.abs())} on '
-          '${formatDate(entry.createdAt)}. It will be removed from the khata '
+          '${formatDate(entry.createdAt)}. It is removed from the khata '
           '(a copy stays in the activity log).',
       confirmText: 'Delete',
       isDanger: true,
     );
-    if (!confirmed) return;
+    if (reason == null) return; // Cancelled.
 
     final LedgerRepository repo = LedgerRepository.instance;
-    await repo.deleteEntry(entry);
+    await repo.deleteEntry(entry, reason: reason.isEmpty ? null : reason);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -161,33 +220,6 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     await _loadData();
   }
 
-  /// Opens WhatsApp with the reminder already typed in.
-  Future<void> _sendReminder(String phone) async {
-    // No udhaar = nothing to remind about.
-    if (!_customer.owesMoney) {
-      _showMessage('${_customer.name} has no udhaar to remind about.');
-      return;
-    }
-
-    final bool opened = await WhatsAppService.openReminder(
-      phone: phone,
-      message: WhatsAppService.reminderMessage(
-        name: _customer.name,
-        balanceText: formatMoney(_customer.balancePaisa),
-      ),
-    );
-    if (!opened) {
-      _showMessage('Could not open WhatsApp. Is it installed?');
-    }
-  }
-
-  /// Shows a short message at the bottom of the screen.
-  void _showMessage(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  // B: what the screen shows
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -196,59 +228,125 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.edit),
-            tooltip: 'Edit',
-            onPressed: _edit,
+            tooltip: 'Edit name and phone',
+            onPressed: () =>
+                _openAndReload(CustomerFormScreen(customer: _customer)),
           ),
-          IconButton(
-            icon: const Icon(Icons.archive_outlined),
-            tooltip: 'Archive',
-            onPressed: _archive,
-          ),
+          if (_customer.isArchived)
+            IconButton(
+              icon: const Icon(Icons.unarchive_outlined),
+              tooltip: 'Restore',
+              onPressed: _restore,
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.archive_outlined),
+              tooltip: 'Archive',
+              onPressed: _archive,
+            ),
         ],
       ),
-      body: Column(
-        children: [
-          _buildHeader(),
-          // History takes all the space left between header and buttons.
-          Expanded(child: _buildHistory()),
+      // One scrolling area: the header scrolls away with the timeline,
+      // so short phones still see plenty of entries.
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: _buildHeader()),
+          ..._buildTimeline(),
         ],
       ),
-      // The two buttons stay at the bottom, above the phone's nav bar.
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _addEntry(EntryType.creditGiven),
-                  icon: const Icon(Icons.arrow_upward),
-                  label: const Text('Udhaar given'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.gave,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _addEntry(EntryType.paymentReceived),
-                  icon: const Icon(Icons.arrow_downward),
-                  label: const Text('Payment received'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.got,
-                  ),
-                ),
-              ),
-            ],
+      // The two big buttons stay at the bottom, easy to reach with a thumb.
+      // Archived customers must be restored before adding entries.
+      bottomNavigationBar: _customer.isArchived ? null : _buildEntryButtons(),
+    );
+  }
+
+  /// "Udhaar Diya" (red) and "Payment Mili" (green).
+  Widget _buildEntryButtons() {
+    Widget bigButton(String text, IconData icon, Color color, EntryType type) {
+      return Expanded(
+        child: ElevatedButton.icon(
+          onPressed: () => _addEntry(type),
+          icon: Icon(icon),
+          label: Text(text),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: color,
+            minimumSize: const Size.fromHeight(56),
           ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            bigButton(
+              'Udhaar Diya',
+              Icons.arrow_upward,
+              AppColors.gave,
+              EntryType.creditGiven,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            bigButton(
+              'Payment Mili',
+              Icons.arrow_downward,
+              AppColors.got,
+              EntryType.paymentReceived,
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Top part: avatar, name, phone and the balance.
+  /// The card at the top.
   Widget _buildHeader() {
+    final CustomerStatus status = statusOf(
+      _customer,
+      now: DateTime.now(),
+      graceDays: SettingsController.instance.settings.graceDays,
+      hasBrokenPromise: _brokePromise,
+    );
+    return Card(
+      margin: const EdgeInsets.all(AppSpacing.md),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_customer.isArchived) _buildArchivedNote(),
+            _buildNameAndBalance(status),
+            ..._buildFacts(),
+            const SizedBox(height: AppSpacing.sm),
+            _buildActionRow(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildArchivedNote() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        children: [
+          const Icon(Icons.archive_outlined, size: 18),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              'Archived: hidden from your lists',
+              style: AppTextStyles.small,
+            ),
+          ),
+          TextButton(onPressed: _restore, child: const Text('Restore')),
+        ],
+      ),
+    );
+  }
+
+  /// Avatar, name, phone and status on the left; balance on the right.
+  Widget _buildNameAndBalance(CustomerStatus status) {
     final String? phone = _customer.phone;
 
     // What to say above the amount, and its colour.
@@ -264,45 +362,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ? AppColors.gave
         : AppColors.got;
 
-    return Card(
-      margin: const EdgeInsets.all(AppSpacing.md),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          children: [
-            _buildNameAndBalance(phone, balanceLabel, balanceColor),
-            // The WhatsApp button is only shown when there is a phone
-            // number to send to.
-            if (phone != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              OutlinedButton.icon(
-                onPressed: () => _sendReminder(phone),
-                icon: const Icon(Icons.chat),
-                label: const Text('Send WhatsApp reminder'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.got,
-                  side: const BorderSide(color: AppColors.got),
-                  minimumSize: const Size.fromHeight(48),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// One row: avatar, name + phone, and the balance on the right.
-  Widget _buildNameAndBalance(
-    String? phone,
-    String balanceLabel,
-    Color balanceColor,
-  ) {
     return Row(
       children: [
         CustomerAvatar(customer: _customer, radius: 28),
         const SizedBox(width: AppSpacing.md),
-        // Name and phone take the free space in the middle.
+        // Name, phone and status take the free space in the middle.
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,6 +374,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               Text(_customer.name, style: AppTextStyles.heading),
               if (phone != null)
                 Text(PakistaniPhone.display(phone), style: AppTextStyles.small),
+              const SizedBox(height: AppSpacing.xs),
+              StatusBadge(status: status),
             ],
           ),
         ),
@@ -319,7 +385,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             Text(balanceLabel, style: AppTextStyles.small),
             // `.abs()` removes the minus sign: an advance of -200
             // is shown as "Rs 200" with the label "Advance".
-            // This eye also shows/hides every amount in the history.
+            // This eye also shows/hides every amount in the timeline.
             MaskedAmount(
               amountPaisa: _customer.balancePaisa.abs(),
               id: _privacyId,
@@ -331,52 +397,196 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     );
   }
 
-  /// Middle part: spinner, message, or the list of entries.
-  Widget _buildHistory() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_loadFailed) {
-      return const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Could not load history',
-        message: 'Go back and open this customer again.',
-      );
-    }
-    if (_entries.isEmpty) {
-      return const EmptyState(
-        icon: Icons.receipt_long,
-        title: 'No entries yet',
-        message: 'Use the buttons below to add udhaar or a payment.',
+  /// Short lines under the name: due since, next promise, over limit.
+  List<Widget> _buildFacts() {
+    final DateTime now = DateTime.now();
+    final DateTime? oldest = _customer.oldestUnpaidAt;
+    final PaymentPromise? promise = _nextPromise;
+    final int? limit = _customer.creditLimitPaisa;
+
+    /// One line: a small icon, then any widgets (text, masked amount).
+    Widget fact(IconData icon, List<Widget> parts, {Color? color}) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: color ?? AppColors.textSecondary),
+            const SizedBox(width: AppSpacing.sm),
+            ...parts,
+          ],
+        ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: Text(
-            'History (${_entries.length}) · long-press to delete',
-            style: AppTextStyles.label,
+    Widget text(String words, {Color? color}) => Flexible(
+      child: Text(words, style: AppTextStyles.small.copyWith(color: color)),
+    );
+
+    final List<Widget> facts = [];
+    if (_customer.owesMoney && oldest != null) {
+      final int days = daysBetween(oldest, now);
+      facts.add(
+        fact(Icons.hourglass_bottom, [
+          text(
+            days == 0
+                ? 'Oldest udhaar given today'
+                : 'Due since $days ${days == 1 ? 'day' : 'days'} '
+                      '(oldest udhaar ${formatDate(oldest)})',
+          ),
+        ]),
+      );
+    }
+    if (promise != null) {
+      // The amount follows the eye: "Promised Rs •••••• on 22 Dec 2026".
+      facts.add(
+        fact(Icons.handshake_outlined, [
+          Text('Promised ', style: AppTextStyles.small),
+          MaskedAmount(
+            amountPaisa: promise.amountPaisa,
+            id: _privacyId,
+            showEye: false,
+            style: AppTextStyles.small,
+          ),
+          text(' on ${formatDate(promise.promisedAt)}'),
+        ]),
+      );
+    }
+    if (_customer.isOverLimit && limit != null) {
+      facts.add(
+        fact(Icons.warning_amber, [
+          text(
+            'Over the credit limit of ${formatMoney(limit)}',
+            color: AppColors.gave,
+          ),
+        ], color: AppColors.gave),
+      );
+    }
+    return facts;
+  }
+
+  /// Call · WhatsApp · SMS · Settings, as icons with a label.
+  Widget _buildActionRow() {
+    final bool hasPhone = _customer.phone != null;
+
+    Widget action(IconData icon, String label, VoidCallback? onPressed) {
+      return Expanded(
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Column(
+              children: [
+                // Faded when it can't be used (e.g. no phone number).
+                Icon(
+                  icon,
+                  color: onPressed == null
+                      ? AppColors.textSecondary.withValues(alpha: 0.4)
+                      : AppColors.primary,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(label, style: AppTextStyles.small),
+              ],
+            ),
           ),
         ),
-        Expanded(
-          child: ListView.separated(
-            itemCount: _entries.length,
-            // A thin line between rows (style comes from AppTheme).
-            separatorBuilder: (context, index) => const Divider(),
-            itemBuilder: (context, index) {
-              final LedgerEntry entry = _entries[index];
-              return LedgerEntryTile(
-                entry: entry,
-                privacyId: _privacyId,
-                onLongPress: () => _deleteEntry(entry),
-              );
-            },
-          ),
+      );
+    }
+
+    return Row(
+      children: [
+        action(
+          Icons.call_outlined,
+          'Call',
+          hasPhone ? () => callCustomer(context, _customer) : null,
+        ),
+        action(
+          Icons.chat_outlined,
+          'WhatsApp',
+          hasPhone ? () => sendWhatsAppReminder(context, _customer) : null,
+        ),
+        action(
+          Icons.sms_outlined,
+          'SMS',
+          hasPhone ? () => sendSmsReminder(context, _customer) : null,
+        ),
+        action(
+          Icons.tune,
+          'Settings',
+          () => _openAndReload(CustomerSettingsScreen(customer: _customer)),
         ),
       ],
     );
+  }
+
+  /// The part under the header: spinner, message, or the timeline.
+  List<Widget> _buildTimeline() {
+    // A message that fills the rest of the screen.
+    List<Widget> message(Widget child) => [
+      SliverFillRemaining(hasScrollBody: false, child: child),
+    ];
+
+    if (_loading) {
+      return message(const Center(child: CircularProgressIndicator()));
+    }
+    if (_loadFailed) {
+      return message(
+        const EmptyState(
+          icon: Icons.error_outline,
+          title: 'Could not load history',
+          message: 'Go back and open this customer again.',
+        ),
+      );
+    }
+    if (_timeline.isEmpty) {
+      return message(
+        const EmptyState(
+          icon: Icons.receipt_long,
+          title: 'No entries yet',
+          message: 'Use the buttons below to add udhaar or a payment.',
+        ),
+      );
+    }
+
+    final DateTime now = DateTime.now();
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        sliver: SliverToBoxAdapter(
+          child: Text(
+            'History · tap an entry to edit or delete',
+            style: AppTextStyles.label,
+          ),
+        ),
+      ),
+      // One piece per day: the day heading, then its entries.
+      for (final TimelineDay day in _timeline)
+        SliverList.list(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                0,
+              ),
+              child: Text(
+                timelineDayLabel(day.day, now),
+                style: AppTextStyles.bodyBold.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+            for (final TimelineRow row in day.rows)
+              LedgerEntryTile(
+                entry: row.entry,
+                balanceAfterPaisa: row.balanceAfterPaisa,
+                privacyId: _privacyId,
+                onTap: () => _showEntryActions(row.entry),
+              ),
+          ],
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
+    ];
   }
 }

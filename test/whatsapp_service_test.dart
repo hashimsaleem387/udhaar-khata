@@ -17,6 +17,7 @@ void main() {
     final String message = WhatsAppService.reminderMessage(
       name: 'Zahid Khan',
       balanceText: 'Rs 12400',
+      shopName: 'Kohasar Mart',
     );
     expect(
       message,

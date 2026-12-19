@@ -8,6 +8,7 @@ import '../services/due_date_calculator.dart';
 import 'activity_log_repository.dart';
 import 'app_database.dart';
 import 'customer_cache.dart';
+import 'data_changes.dart';
 import 'settings_repository.dart';
 
 /// Saves and loads ledger entries (udhaar, payments, write-offs,
@@ -51,7 +52,7 @@ class LedgerRepository {
   /// customer's due-date settings or the shop's default.
   Future<int> addEntry(LedgerEntry entry) async {
     final Database db = await _db.database;
-    return db.transaction((txn) async {
+    final int newId = await db.transaction((txn) async {
       LedgerEntry toSave = entry;
       if (entry.type == EntryType.creditGiven && entry.dueDate == null) {
         final DateTime due = await _defaultDueDate(txn, entry);
@@ -69,15 +70,25 @@ class LedgerRepository {
       await refreshCustomerCache(txn, entry.customerId);
       return id;
     });
+    DataChanges.instance.notify();
+    return newId;
   }
 
   /// Saves changes to an entry. A reason is required, and the old and
   /// new versions both go in the activity log.
+  ///
+  /// Udhaar whose due date was cleared (e.g. because its day changed)
+  /// gets a new one, worked out the same way as for a new entry.
   Future<void> editEntry(LedgerEntry updated, {required String reason}) async {
     final Database db = await _db.database;
     await db.transaction((txn) async {
       final Map<String, Object?>? old = await _row(txn, updated.id!);
+      DateTime? due = updated.dueDate;
+      if (updated.type == EntryType.creditGiven && due == null) {
+        due = await _defaultDueDate(txn, updated);
+      }
       final LedgerEntry toSave = updated.copyWith(
+        dueDate: () => due,
         editedAt: () => DateTime.now(),
         editReason: () => reason,
       );
@@ -97,6 +108,7 @@ class LedgerRepository {
       );
       await refreshCustomerCache(txn, updated.customerId);
     });
+    DataChanges.instance.notify();
   }
 
   /// "Deletes" an entry by hiding it (soft delete). It can be brought
@@ -133,6 +145,7 @@ class LedgerRepository {
       );
       await refreshCustomerCache(txn, entry.customerId);
     });
+    DataChanges.instance.notify();
   }
 
   /// The due date for new udhaar when none was given.

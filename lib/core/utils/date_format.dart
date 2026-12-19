@@ -11,13 +11,26 @@ String formatDate(DateTime date) {
   return '${date.day} ${_months[date.month - 1]} ${date.year}';
 }
 
-/// Shows a date and time: "17 Dec 2026, 3:05 PM".
-String formatDateTime(DateTime date) {
+/// Shows only the time: "3:05 PM".
+String formatTime(DateTime date) {
   final int hour12 = date.hour % 12 == 0 ? 12 : date.hour % 12;
   final String minute = date.minute.toString().padLeft(2, '0');
   final String amPm = date.hour < 12 ? 'AM' : 'PM';
-  return '${formatDate(date)}, $hour12:$minute $amPm';
+  return '$hour12:$minute $amPm';
 }
+
+/// Shows a date and time: "17 Dec 2026, 3:05 PM".
+String formatDateTime(DateTime date) =>
+    '${formatDate(date)}, ${formatTime(date)}';
+
+/// True when the real time of an entry is unknown. Entries added for an
+/// earlier day (and the ones copied from the old database) are saved at
+/// exactly 12:00:00 midday, because nobody typed a time for them.
+bool isUnknownTime(DateTime date) =>
+    date.hour == 12 &&
+    date.minute == 0 &&
+    date.second == 0 &&
+    date.millisecond == 0;
 
 /// Turns a date into "2026-12-17" for saving in the database.
 /// `padLeft(2, '0')` turns 5 into "05", so every date has the same length

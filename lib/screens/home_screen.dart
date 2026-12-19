@@ -4,8 +4,10 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/customer_search.dart';
 import '../data/customer_repository.dart';
+import '../data/data_changes.dart';
 import '../data/promise_repository.dart';
 import '../models/customer.dart';
+import '../services/customer_directory.dart';
 import '../services/customer_status.dart';
 import '../services/privacy_controller.dart';
 import '../services/settings_controller.dart';
@@ -16,7 +18,6 @@ import '../widgets/search_field.dart';
 import '../widgets/total_outstanding_card.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
-import 'privacy_settings_screen.dart';
 
 /// The first screen:
 /// - "Total Udhaar Outstanding" (hidden behind the eye) and the overdue part
@@ -27,7 +28,11 @@ import 'privacy_settings_screen.dart';
 /// The cards scroll away with the list, so small phones still have room
 /// for the customers.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  /// Opens the Customers tab with a filter (tapping the
+  /// "Customers on Udhaar" card). Null in tests = the card does nothing.
+  final void Function(CustomerFilter filter)? onOpenCustomers;
+
+  const HomeScreen({super.key, this.onOpenCustomers});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -62,11 +67,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadCustomers();
     // Redraw when a setting changes (e.g. grace days).
     SettingsController.instance.addListener(_onSettingsChanged);
+    // Reload when the database changes on another tab.
+    DataChanges.instance.addListener(_loadCustomers);
   }
 
   @override
   void dispose() {
     SettingsController.instance.removeListener(_onSettingsChanged);
+    DataChanges.instance.removeListener(_loadCustomers);
     super.dispose();
   }
 
@@ -127,13 +135,6 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadCustomers();
   }
 
-  void _openPrivacySettings() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const PrivacySettingsScreen()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final int graceDays = SettingsController.instance.settings.graceDays;
@@ -149,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Udhaar Khata'),
-        actions: [_buildShowAllButton(), _buildSortMenu(), _buildMoreMenu()],
+        actions: [_buildShowAllButton(), _buildSortMenu()],
       ),
       // CustomScrollView = one scrolling area made of pieces ("slivers"):
       // the cards and search box, then the list.
@@ -175,6 +176,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   customersOwing: summary.customersOwing,
                   overdueCustomers: summary.overdueCustomers,
                   promisesDueToday: _promisesDueToday,
+                  onTap: widget.onOpenCustomers == null
+                      ? null
+                      : () => widget.onOpenCustomers!(CustomerFilter.hasDues),
                 ),
                 // Only show the search box once there are customers.
                 if (_customers.isNotEmpty) ...[
@@ -191,6 +195,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        // Two "+" buttons (Home and Customers): give each its own tag.
+        heroTag: 'home_add',
         onPressed: _openAddCustomer,
         icon: const Icon(Icons.person_add),
         label: const Text('Add customer'),
@@ -232,23 +238,6 @@ class _HomeScreenState extends State<HomeScreen> {
             checked: option == _sort,
             child: Text(option.label),
           ),
-      ],
-    );
-  }
-
-  /// The ⋮ menu in the app bar.
-  Widget _buildMoreMenu() {
-    return PopupMenuButton<void>(
-      tooltip: 'More',
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          onTap: _openPrivacySettings,
-          child: const ListTile(
-            leading: Icon(Icons.shield_outlined),
-            title: Text('Privacy & security'),
-            contentPadding: EdgeInsets.zero,
-          ),
-        ),
       ],
     );
   }

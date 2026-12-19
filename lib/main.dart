@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/theme/app_theme.dart';
-import 'screens/home_screen.dart';
+import 'screens/app_shell.dart';
 import 'services/auth_service.dart';
 import 'services/privacy_controller.dart';
 import 'services/screen_security.dart';
@@ -72,7 +72,7 @@ class _MyAppState extends State<MyApp> {
       // `builder` wraps EVERY screen, so the lock covers the whole app.
       builder: (context, child) =>
           AppLockGate(child: child ?? const SizedBox.shrink()),
-      home: const HomeScreen(),
+      home: const AppShell(),
     );
   }
 }

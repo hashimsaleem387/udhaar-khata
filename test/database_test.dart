@@ -7,7 +7,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:udhaar_khata/data/activity_log_repository.dart';
 import 'package:udhaar_khata/data/app_database.dart';
 import 'package:udhaar_khata/data/customer_repository.dart';
+import 'package:udhaar_khata/data/data_changes.dart';
 import 'package:udhaar_khata/data/ledger_repository.dart';
+import 'package:udhaar_khata/data/promise_repository.dart';
 import 'package:udhaar_khata/data/schema.dart';
 import 'package:udhaar_khata/data/settings_repository.dart';
 import 'package:udhaar_khata/data/template_repository.dart';
@@ -386,6 +388,82 @@ void main() {
         ),
         throwsA(isA<DatabaseException>()),
       );
+    });
+
+    test('moving udhaar to another day gives it a new due date', () async {
+      await SettingsRepository(
+        appDb,
+      ).save(const AppSettings(globalDefaultDueDays: 7));
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2, 12)));
+      final LedgerEntry saved = (await ledger.getEntries(ali)).single;
+      expect(saved.dueDate, DateTime(2026, 12, 9));
+
+      // Same day, new amount: the due date stays.
+      await ledger.editEntry(
+        saved.copyWith(amountPaisa: 60000),
+        reason: 'typo',
+      );
+      LedgerEntry edited = (await ledger.getEntries(ali)).single;
+      expect(edited.dueDate, DateTime(2026, 12, 9));
+      expect(edited.editReason, 'typo');
+
+      // New day with the due date cleared (what the form does): worked
+      // out again from the new day.
+      await ledger.editEntry(
+        edited.copyWith(
+          createdAt: DateTime(2026, 12, 5, 12),
+          dueDate: () => null,
+        ),
+        reason: 'wrong day',
+      );
+      edited = (await ledger.getEntries(ali)).single;
+      expect(edited.dueDate, DateTime(2026, 12, 12));
+      expect(
+        (await reload()).openCredits.single.dueDate,
+        DateTime(2026, 12, 12),
+      );
+    });
+
+    test('every change tells the screens to reload', () async {
+      int calls = 0;
+      void count() => calls++;
+      DataChanges.instance.addListener(count);
+      addTearDown(() => DataChanges.instance.removeListener(count));
+
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2)));
+      final LedgerEntry entry = (await ledger.getEntries(ali)).single;
+      await ledger.deleteEntry(entry);
+      await ledger.restoreEntry(entry);
+      await customers.archiveCustomer(ali);
+      await customers.unarchiveCustomer(ali);
+      expect(calls, 5);
+    });
+
+    test('promise queries: due today and next pending', () async {
+      final Database db = await appDb.database;
+      Future<void> promise(DateTime at, String status, int paisa) =>
+          db.insert('payment_promises', {
+            'customer_id': ali,
+            'amount_paisa': paisa,
+            'promised_at': at.toIso8601String(),
+            'status': status,
+            'created_at': DateTime(2026, 12, 1).toIso8601String(),
+          });
+      await promise(DateTime(2026, 12, 25, 18), 'pending', 30000);
+      await promise(DateTime(2026, 12, 19, 10), 'pending', 20000);
+      await promise(DateTime(2026, 12, 19, 11), 'kept', 10000);
+
+      final PromiseRepository promises = PromiseRepository(appDb);
+      expect(await promises.customerIdsWithPendingOn(DateTime(2026, 12, 19)), {
+        ali,
+      });
+      expect(
+        await promises.customerIdsWithPendingOn(DateTime(2026, 12, 20)),
+        isEmpty,
+      );
+      expect(await promises.countPendingOn(DateTime(2026, 12, 19)), 1);
+      // The soonest pending one, not the kept one.
+      expect((await promises.nextPendingFor(ali))!.amountPaisa, 20000);
     });
   });
 }

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../core/utils/date_format.dart';
+import '../models/payment_promise.dart';
 import 'app_database.dart';
 
 /// Reads payment promises ("Customer kab dega?").
@@ -29,6 +30,32 @@ class PromiseRepository {
       [start.toIso8601String(), end.toIso8601String()],
     );
     return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  /// The ids of customers with a pending promise on `day`.
+  Future<Set<int>> customerIdsWithPendingOn(DateTime day) async {
+    final Database db = await _db.database;
+    final DateTime start = dateOnly(day);
+    final DateTime end = start.add(const Duration(days: 1));
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT DISTINCT customer_id FROM payment_promises '
+      "WHERE status = 'pending' AND promised_at >= ? AND promised_at < ?",
+      [start.toIso8601String(), end.toIso8601String()],
+    );
+    return {for (final row in rows) row['customer_id'] as int};
+  }
+
+  /// One customer's next pending promise (the soonest), or null.
+  Future<PaymentPromise?> nextPendingFor(int customerId) async {
+    final Database db = await _db.database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'payment_promises',
+      where: "customer_id = ? AND status = 'pending'",
+      whereArgs: [customerId],
+      orderBy: 'promised_at',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : PaymentPromise.fromMap(rows.first);
   }
 
   /// The ids of customers whose LATEST promise was broken.

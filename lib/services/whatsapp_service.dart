@@ -12,14 +12,14 @@ import '../core/utils/pakistani_phone.dart';
 class WhatsAppService {
   WhatsAppService._();
 
-  /// The name of the shop, used in the message.
-  static const String shopName = 'Kohasar Mart';
-
   /// The reminder text for one customer.
   /// `balanceText` is the amount already written as text, e.g. "Rs 12,400".
+  /// `shopName` comes from Settings (e.g. "Kohasar Mart").
+  /// (The Reminders Center will replace this with editable templates.)
   static String reminderMessage({
     required String name,
     required String balanceText,
+    required String shopName,
   }) {
     return 'Assalam o Alaikum $name, your udhaar balance at $shopName '
         'is $balanceText. Shukriya!';

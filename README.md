@@ -7,15 +7,26 @@ All data is saved on the phone itself: no internet or account needed.
 
 ## Features
 
+**Navigation**
+- Bottom bar: Home · Customers · Reminders · Analytics · Settings (Reminders and Analytics are coming next)
+
+**Customers Directory**
+- Search by name (Urdu too) or phone in any style (`0300`, `92300`), filter chips (All, Has dues, Overdue, Promise today, Broken promise, Cleared, High risk, Archived) and 4 sort orders
+- Each row: initials, phone, last entry, status badge and the balance behind its eye
+- Swipe right to call, swipe left for a WhatsApp or SMS reminder (opens your apps; the app itself never calls or texts)
+- Archived customers can be opened and restored
+
 **Customers**
 - Add, edit and archive customers (name required, phone optional)
+- Per-customer settings: days to pay, monthly pay day, credit limit, reminders on/off, message language
 - Pakistani mobile numbers checked, saved as `+923001234567` and shown as `0300-1234567`
 - Warning when a customer with the same name or phone number already exists
 - Archiving a customer asks first, hides them and keeps their whole khata
 
 **Udhaar and payments**
-- Record **Udhaar given** and **Payment received** with amount, date and an optional note
-- Full history per customer, newest first; long-press an entry to delete it (with Undo)
+- Two big buttons on each khata: **Udhaar Diya** and **Payment Mili** (amount, date and an optional note)
+- Customer screen header: status, balance, "Due since N days", next promise, over-limit warning, and Call · WhatsApp · SMS · Settings
+- Timeline grouped by day with the balance after every entry; tap an entry to edit it (reason required) or delete it (with Undo)
 - Deleted entries are only hidden, and every change is written to an activity log as proof
 - Each udhaar gets a due date (customer setting or the shop default of 7 days)
 - Balance is always calculated from the history, never typed in, and cached for speed
@@ -24,11 +35,12 @@ All data is saved on the phone itself: no internet or account needed.
 **Privacy**
 - Amounts hidden as `Rs ••••••` until you tap the eye; they hide again after 10 seconds and when the app goes to the background
 - One eye per customer, plus Show all / Hide all in the app bar
-- Optional: fingerprint/PIN before showing amounts, app lock, and blocking screenshots (Privacy & security in the ⋮ menu)
+- Optional: fingerprint/PIN before showing amounts, app lock, and blocking screenshots (Settings → Privacy & security)
 
 **Home screen**
 - "Total Udhaar Outstanding" with the overdue part, and "Customers on Udhaar" (overdue count, promises due today)
 - A coloured status dot on each customer: green cleared, grey not due yet, amber due soon, red overdue, purple broke a promise
+- Tap "Customers on Udhaar" to open the Customers tab on "Has dues"
 - Search customers by name while typing
 - Sort by highest balance (default) or by name A to Z
 

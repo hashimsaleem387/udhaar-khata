@@ -118,6 +118,22 @@ class Customer {
     return trimmed.isEmpty ? '?' : trimmed[0].toUpperCase();
   }
 
+  /// Up to two letters for the avatar: "Zahid Khan" -> "ZK",
+  /// "Ali" -> "A", "" -> "?". Works for Urdu names too.
+  String get initials {
+    final List<String> words = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return '?';
+    // `runes` reads whole letters, so Urdu letters work too.
+    String firstLetter(String word) => String.fromCharCode(word.runes.first);
+    final String first = firstLetter(words.first);
+    if (words.length == 1) return first.toUpperCase();
+    return (first + firstLetter(words.last)).toUpperCase();
+  }
+
   /// True when the customer owes nothing.
   bool get isSettled => balancePaisa == 0;
 

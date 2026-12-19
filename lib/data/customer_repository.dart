@@ -4,6 +4,7 @@ import '../models/activity_log_entry.dart';
 import '../models/customer.dart';
 import 'activity_log_repository.dart';
 import 'app_database.dart';
+import 'data_changes.dart';
 
 /// Saves, loads, archives and deletes customers.
 ///
@@ -50,7 +51,7 @@ class CustomerRepository {
   Future<int> insertCustomer(Customer customer) async {
     final Database db = await _db.database;
     // A transaction = "all of these, or none of them".
-    return db.transaction((txn) async {
+    final int newId = await db.transaction((txn) async {
       final int id = await txn.insert('customers', customer.toMap());
       await ActivityLogRepository.write(
         txn,
@@ -60,6 +61,8 @@ class CustomerRepository {
       );
       return id;
     });
+    DataChanges.instance.notify();
+    return newId;
   }
 
   /// Saves changes to an existing customer's details.
@@ -81,6 +84,7 @@ class CustomerRepository {
         newValue: customer.toMap(),
       );
     });
+    DataChanges.instance.notify();
   }
 
   /// Hides a customer from the lists. Their khata is KEPT, and they can
@@ -107,6 +111,7 @@ class CustomerRepository {
         customerId: id,
       );
     });
+    DataChanges.instance.notify();
   }
 
   /// Deletes a customer FOREVER, with all their entries, promises and
@@ -124,6 +129,7 @@ class CustomerRepository {
         oldValue: old,
       );
     });
+    DataChanges.instance.notify();
   }
 
   /// True if another customer already has this name.

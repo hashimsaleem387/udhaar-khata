@@ -6,21 +6,30 @@ import '../core/utils/date_format.dart';
 import '../models/ledger_entry.dart';
 import 'masked_amount.dart';
 
-/// One row in a customer's history: type, date, note and amount.
-/// Long-pressing the row calls `onLongPress` (used to delete it).
+/// One row in a customer's timeline: type, time, note, the amount, and
+/// what they owed right after it ("Balance Rs 2,400").
+///
+/// The day itself is shown in the heading above the rows, so the row only
+/// shows the time. Tapping (or long-pressing) calls `onTap`, which opens
+/// Edit / Delete.
 class LedgerEntryTile extends StatelessWidget {
   final LedgerEntry entry;
-  final VoidCallback onLongPress;
 
-  /// The privacy id the amount follows (the customer's), so all of a
+  /// What the customer owed after this entry, in paisa.
+  final int balanceAfterPaisa;
+
+  /// The privacy id the amounts follow (the customer's), so all of a
   /// customer's amounts show and hide together with one eye.
   final String privacyId;
+
+  final VoidCallback onTap;
 
   const LedgerEntryTile({
     super.key,
     required this.entry,
-    required this.onLongPress,
+    required this.balanceAfterPaisa,
     required this.privacyId,
+    required this.onTap,
   });
 
   @override
@@ -30,13 +39,20 @@ class LedgerEntryTile extends StatelessWidget {
     final Color color = increases ? AppColors.gave : AppColors.got;
     final String? note = entry.note;
 
-    // Date, "(edited)" if it was changed, and the due date for udhaar.
+    // Time (if known), "edited" if it was changed, and the due date.
     final DateTime? due = entry.dueDate;
-    final String dateLine = [
-      formatDate(entry.createdAt),
+    final String details = [
+      if (!isUnknownTime(entry.createdAt)) formatTime(entry.createdAt),
       if (entry.editedAt != null) 'edited',
       if (due != null) 'due ${formatDate(due)}',
     ].join(' · ');
+
+    // The details line, and the note on its own line if there is one.
+    final String subtitle = [
+      if (details.isNotEmpty) details,
+      // `?note` = put it in the list only if it is not null.
+      ?note,
+    ].join('\n');
 
     return ListTile(
       // Arrow up = goods/money went out (udhaar).
@@ -49,20 +65,32 @@ class LedgerEntryTile extends StatelessWidget {
         ),
       ),
       title: Text(entry.type.label, style: AppTextStyles.bodyBold),
-      // The date line, and the note on a second line if there is one.
-      subtitle: Text(
-        note == null ? dateLine : '$dateLine\n$note',
-        style: AppTextStyles.small,
+      subtitle: subtitle.isEmpty
+          ? null
+          : Text(subtitle, style: AppTextStyles.small),
+      // No eyes here: the eye in the customer's header controls them.
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          MaskedAmount(
+            amountPaisa: entry.amountPaisa.abs(),
+            id: privacyId,
+            showEye: false,
+            style: AppTextStyles.amount.copyWith(color: color),
+          ),
+          MaskedAmount(
+            // An advance shows as "Advance Rs 200".
+            prefix: balanceAfterPaisa < 0 ? 'Advance ' : 'Balance ',
+            amountPaisa: balanceAfterPaisa.abs(),
+            id: privacyId,
+            showEye: false,
+            style: AppTextStyles.small,
+          ),
+        ],
       ),
-      isThreeLine: note != null,
-      // No eye here: the eye in the customer's header controls it.
-      trailing: MaskedAmount(
-        amountPaisa: entry.amountPaisa.abs(),
-        id: privacyId,
-        showEye: false,
-        style: AppTextStyles.amount.copyWith(color: color),
-      ),
-      onLongPress: onLongPress,
+      onTap: onTap,
+      onLongPress: onTap,
     );
   }
 }

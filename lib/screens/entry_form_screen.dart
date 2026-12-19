@@ -9,12 +9,15 @@ import '../core/utils/money_format.dart';
 import '../data/ledger_repository.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
+import '../widgets/reason_dialog.dart';
 
-/// Form to record one "Udhaar given" or "Payment received".
+/// Form to record one "Udhaar given" or "Payment received", or to
+/// change one that was saved before.
 ///
-/// The same screen is used for both: `type` decides the title,
-/// the colour and what gets saved.
-/// When it closes it sends back `true` if an entry was saved.
+/// The same screen is used for both types: `type` decides the title,
+/// the colour and what gets saved. Pass `entry` to edit it: saving then
+/// asks for a reason, which goes in the activity log.
+/// When it closes it sends back `true` if something was saved.
 class EntryFormScreen extends StatefulWidget {
   /// Whose khata this entry goes into.
   final Customer customer;
@@ -22,10 +25,14 @@ class EntryFormScreen extends StatefulWidget {
   /// Udhaar given or payment received.
   final EntryType type;
 
+  /// The entry to edit, or null to add a new one.
+  final LedgerEntry? entry;
+
   const EntryFormScreen({
     super.key,
     required this.customer,
     required this.type,
+    this.entry,
   });
 
   @override
@@ -37,8 +44,23 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
 
-  /// The chosen day. Starts as today.
+  /// The chosen day. Starts as today (or the entry's day when editing).
   DateTime _date = today();
+
+  /// Short helper: are we editing (true) or adding (false)?
+  bool get _isEditing => widget.entry != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final LedgerEntry? old = widget.entry;
+    if (old != null) {
+      // Start with the saved values. The box shows whole rupees.
+      _amountController.text = (old.amountPaisa ~/ paisaPerRupee).toString();
+      _noteController.text = old.note ?? '';
+      _date = dateOnly(old.createdAt);
+    }
+  }
 
   /// True while saving, so the button can't be pressed twice.
   bool _saving = false;
@@ -81,6 +103,9 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   /// The exact time to save: now if the day is today; otherwise midday
   /// of the chosen day (we don't know the real time of an old entry).
   DateTime get _createdAt {
+    // Editing and the day did not change: keep the exact old time.
+    final LedgerEntry? old = widget.entry;
+    if (old != null && dateOnly(old.createdAt) == _date) return old.createdAt;
     if (_date == today()) return DateTime.now();
     return DateTime(_date.year, _date.month, _date.day, 12);
   }
@@ -95,23 +120,57 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     );
     final String note = _noteController.text.trim();
 
+    // Editing: ask why first. Cancel = don't save.
+    String? reason;
+    if (_isEditing) {
+      reason = await showReasonDialog(
+        context,
+        title: 'Save changes?',
+        message: 'Why are you changing this entry?',
+        confirmText: 'Save',
+        required: true,
+      );
+      if (reason == null) return;
+    }
+
     setState(() => _saving = true);
     try {
-      await LedgerRepository.instance.addEntry(
-        LedgerEntry(
-          customerId: widget.customer.id!,
-          type: widget.type,
-          amountPaisa: amountPaisa,
-          createdAt: _createdAt,
-          // An empty note is saved as "no note" (null).
-          note: note.isEmpty ? null : note,
-        ),
-      );
+      final LedgerEntry? old = widget.entry;
+      if (old == null) {
+        await LedgerRepository.instance.addEntry(
+          LedgerEntry(
+            customerId: widget.customer.id!,
+            type: widget.type,
+            amountPaisa: amountPaisa,
+            createdAt: _createdAt,
+            // An empty note is saved as "no note" (null).
+            note: note.isEmpty ? null : note,
+          ),
+        );
+      } else {
+        final bool dayChanged = dateOnly(old.createdAt) != _date;
+        await LedgerRepository.instance.editEntry(
+          old.copyWith(
+            // Same rupees as before? Keep the exact old amount.
+            amountPaisa:
+                old.amountPaisa ~/ paisaPerRupee == amountPaisa ~/ paisaPerRupee
+                ? old.amountPaisa
+                : amountPaisa,
+            createdAt: _createdAt,
+            note: () => note.isEmpty ? null : note,
+            // A new day = work out the due date again.
+            dueDate: dayChanged ? () => null : null,
+          ),
+          reason: reason!,
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${widget.type.label}: ${formatMoney(amountPaisa)} saved',
+            _isEditing
+                ? 'Entry updated'
+                : '${widget.type.label}: ${formatMoney(amountPaisa)} saved',
           ),
         ),
       );
@@ -130,7 +189,11 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.type.label),
+        title: Text(
+          _isEditing
+              ? 'Edit ${widget.type.label.toLowerCase()}'
+              : widget.type.label,
+        ),
         // The app bar takes the type's colour, so it's obvious which
         // kind of entry you are adding.
         backgroundColor: _color,
@@ -157,7 +220,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                 FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(9),
               ],
-              autofocus: true,
+              autofocus: !_isEditing,
               style: AppTextStyles.amountLarge.copyWith(color: _color),
               validator: _validateAmount,
             ),
@@ -190,7 +253,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
             ElevatedButton(
               onPressed: _saving ? null : _save,
               style: ElevatedButton.styleFrom(backgroundColor: _color),
-              child: const Text('Save'),
+              child: Text(_isEditing ? 'Save changes' : 'Save'),
             ),
           ],
         ),
