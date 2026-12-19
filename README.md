@@ -67,7 +67,7 @@ All data is saved on the phone itself: no internet or account needed.
 
 **Analytics** (Analytics tab)
 - Date range: This month · Last month · 3 months · 6 months · Custom; all numbers hide behind one eye
-- Overview: total outstanding, overdue, at risk, given vs collected, collection rate, days to get paid back, written off, expected money in 7 / 30 days (promises × how often they are kept), and a warning when the top 5 customers hold over half the udhaar
+- Overview: total outstanding, overdue, at risk, given vs collected, collection rate, days to get paid back, written off, expected money in 7 / 30 days (promises × how often they are kept), and a warning when the top 5 customers hold over half the udhaar (only when more than 5 owe)
 - How old the udhaar is (0–7, 8–30, 31–60, 61–90, 90+ days) and a 6-month given vs collected chart; tap an age group to see those customers
 - What to do today: promises due, past due date, broken promises, paid nothing this month, owes from earlier months, disappearing customers (no visit in 15+ days, changeable), over the limit. Each list has **Remind all in this list**
 - Insights in plain words, e.g. *"1 customer crossed 30 days this week (Rs 1,000)."* (at most 5, biggest money first)
@@ -85,6 +85,11 @@ All data is saved on the phone itself: no internet or account needed.
 **Polish**
 - Amounts shown as `Rs 12,400`, dates as `17 Dec 2026`
 - Friendly empty screens and confirm-before-delete everywhere
+
+## More docs
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): which file does what, and how an entry flows to balance, scores, reminders and analytics
+- [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md): step-by-step checks for every feature on a real phone
 
 ## Screenshots
 
@@ -108,6 +113,16 @@ Use a phone, an emulator or Chrome (`flutter run -d chrome`). The Windows deskto
 On the web, the database runs as SQLite in WebAssembly. The files `web/sqlite3.wasm` and
 `web/sqflite_sw.js` come from `dart run sqflite_common_ffi_web:setup`. Run it again after
 upgrading `sqflite_common_ffi_web`.
+
+### Release builds
+
+```bash
+flutter build apk --release   # build\app\outputs\flutter-apk\app-release.apk
+flutter build web --release   # build\web (serve it from any web host)
+```
+
+- The APK holds three phone types (arm64, arm32, x86), so it is about 63 MB; a phone only uses its own part. `flutter build apk --split-per-abi` makes three smaller files.
+- **Signing:** the release APK is signed with the debug key for now (`android/app/build.gradle.kts`). Android only installs an update over the old app when both are signed with the same key. If you switch to your own release key later, the phone will refuse the update, and uninstalling deletes all data. So **make a backup (Settings → Backup & restore) first**, install, then restore it.
 
 ## Packages
 

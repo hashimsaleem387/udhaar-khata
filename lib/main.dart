@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
+import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/app_shell.dart';
 import 'services/auth_service.dart';
@@ -23,7 +25,26 @@ Future<void> main() async {
   // Read the settings first, so the app lock and "hide amounts" are
   // right from the very first frame.
   await SettingsController.instance.load();
+  await _waitForFonts();
   runApp(const MyApp());
+}
+
+/// The Inter font is loaded while the app starts. Screens laid out before
+/// it arrives can keep the wrong text widths (e.g. chip labels cut off:
+/// "Overdu"), so wait for it first, but never more than 3 seconds:
+/// offline, the app opens with the phone's own font instead.
+Future<void> _waitForFonts() async {
+  try {
+    await GoogleFonts.pendingFonts([
+      AppTheme.light.textTheme,
+      AppTextStyles.title,
+      AppTextStyles.body,
+      AppTextStyles.bodyBold,
+      AppTextStyles.amountLarge,
+    ]).timeout(const Duration(seconds: 3));
+  } catch (error) {
+    debugPrint('Fonts not ready, using the default font: $error');
+  }
 }
 
 /// The root of the app: sets the name, the theme and the first screen,

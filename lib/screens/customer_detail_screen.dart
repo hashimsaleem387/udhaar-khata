@@ -698,9 +698,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           onTap: _openAnalytics,
           child: fact(Icons.insights_outlined, [
             text(
-              'Trust ${scores.trust.label}'
-              '${scores.trust.isNew ? '' : ' · ${scores.trust.score}'}'
-              ' · ${scores.segment.label} · see why',
+              scores.trust.isNew
+                  ? 'New customer: not enough history yet · see why'
+                  : 'Trust ${scores.trust.label} · ${scores.trust.score}'
+                        ' · ${scores.segment.label} · see why',
               color: AppColors.primary,
             ),
           ], color: AppColors.primary),

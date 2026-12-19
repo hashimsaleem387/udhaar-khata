@@ -202,13 +202,33 @@ void main() {
     });
 
     test('concentration and forecast', () {
-      // Only 3 customers owe, so the top 5 hold everything.
+      // Only 3 customers owe, so the top 5 hold everything: that is no
+      // reason to warn.
       expect(report.top5Share, 1);
-      expect(report.concentrationWarning, isTrue);
+      expect(report.owingCount, 3);
+      expect(report.concentrationWarning, isFalse);
       // Bilal promised Rs 300 today; with no history, 50% is expected.
       expect(report.forecast7Paisa, 15000);
       expect(report.forecast30Paisa, 15000);
     });
+  });
+
+  test('concentration warning with more than 5 customers owing', () {
+    // 7 owe: five owe Rs 1,000 each, two owe Rs 100 each.
+    final AnalyticsInput many = AnalyticsInput(
+      customers: [for (int id = 1; id <= 7; id++) customer(id)],
+      entries: {
+        for (int id = 1; id <= 7; id++)
+          id: [credit(id, DateTime(2026, 12, 10), id <= 5 ? 100000 : 10000)],
+      },
+      promises: const {},
+      settings: const AppSettings(),
+      now: now,
+    );
+    final AnalyticsReport r = buildReport(AnalyticsRequest(many, thisMonth));
+    expect(r.owingCount, 7);
+    expect(r.top5Share, closeTo(500000 / 520000, 0.0001));
+    expect(r.concentrationWarning, isTrue);
   });
 
   group('action lists', () {

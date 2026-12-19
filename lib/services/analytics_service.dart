@@ -118,6 +118,7 @@ class AnalyticsReport {
     required this.trend,
     required this.top5Share,
     required this.top5Paisa,
+    required this.owingCount,
     required this.forecast7Paisa,
     required this.forecast30Paisa,
     required this.actionLists,
@@ -128,8 +129,12 @@ class AnalyticsReport {
   /// Given − collected − written off in the period.
   int get netChangePaisa => givenPaisa - collectedPaisa - writtenOffPaisa;
 
-  /// Concentration risk: the top 5 hold more than half of all dues.
-  bool get concentrationWarning => top5Share > 0.5;
+  /// How many customers owe money.
+  final int owingCount;
+
+  /// Concentration risk: the top 5 hold more than half of all dues. Only
+  /// when more than 5 owe (with 5 or fewer, they always hold it all).
+  bool get concentrationWarning => owingCount > 5 && top5Share > 0.5;
 }
 
 /// What buildReport needs (one object, so it can go through compute()).
@@ -246,6 +251,7 @@ AnalyticsReport buildReport(AnalyticsRequest request) {
     trend: monthlyTrend(input, months: 6),
     top5Share: outstanding == 0 ? 0 : top5 / outstanding,
     top5Paisa: top5,
+    owingCount: balances.length,
     forecast7Paisa: forecastPaisa(input, scores, days: 7),
     forecast30Paisa: forecastPaisa(input, scores, days: 30),
     actionLists: actionLists,
