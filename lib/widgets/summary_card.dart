@@ -8,7 +8,7 @@ import '../core/utils/money_format.dart';
 /// The card at the top of the home screen:
 /// "You will get Rs X" and "from N customers".
 class SummaryCard extends StatelessWidget {
-  /// Total udhaar of all customers who owe money, in rupees.
+  /// Total udhaar of all customers who owe money, in paisa.
   final int total;
 
   /// How many customers owe money.
@@ -44,7 +44,7 @@ class SummaryCard extends StatelessWidget {
               ],
             ),
             Text(
-              formatRupees(total),
+              formatMoney(total),
               style: AppTextStyles.amountLarge.copyWith(color: AppColors.gave),
             ),
           ],

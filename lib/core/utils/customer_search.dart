@@ -40,7 +40,7 @@ List<Customer> searchAndSortCustomers(
   result.sort((a, b) {
     if (sort == CustomerSort.highestBalance) {
       // b before a = biggest first.
-      final int byBalance = b.balance.compareTo(a.balance);
+      final int byBalance = b.balancePaisa.compareTo(a.balancePaisa);
       // Same balance? Then A to Z, so the order never jumps around.
       return byBalance != 0 ? byBalance : byName(a, b);
     }

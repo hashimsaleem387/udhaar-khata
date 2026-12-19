@@ -5,22 +5,24 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
+import '../core/utils/pakistani_phone.dart';
+import '../data/customer_repository.dart';
+import '../data/ledger_repository.dart';
 import '../models/customer.dart';
-import '../models/customer_transaction.dart';
-import '../services/database_service.dart';
+import '../models/ledger_entry.dart';
 import '../services/whatsapp_service.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/transaction_tile.dart';
+import '../widgets/ledger_entry_tile.dart';
 import 'customer_form_screen.dart';
-import 'transaction_form_screen.dart';
+import 'entry_form_screen.dart';
 
 /// One customer's khata:
 /// - top: avatar, name, phone and balance
 /// - middle: history of every udhaar and payment, newest first
 /// - bottom: "Udhaar given" and "Payment received" buttons
-/// - app bar: Edit and Delete
+/// - app bar: Edit and Archive
 class CustomerDetailScreen extends StatefulWidget {
   // F: data for this customer
   final Customer customer;
@@ -37,8 +39,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   /// entry, because the balance changes).
   late Customer _customer;
 
-  /// This customer's entries, newest first.
-  List<CustomerTransaction> _transactions = [];
+  /// This customer's entries, newest first (deleted ones left out).
+  List<LedgerEntry> _entries = [];
 
   bool _loading = true;
   bool _loadFailed = false;
@@ -52,15 +54,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
   /// Reads the customer (for the new balance) and their history again.
   Future<void> _loadData() async {
-    final DatabaseService db = DatabaseService.instance;
     final int id = _customer.id!;
     try {
-      final Customer? fresh = await db.getCustomer(id);
-      final List<CustomerTransaction> entries = await db.getTransactions(id);
+      final Customer? fresh = await CustomerRepository.instance.getCustomer(id);
+      final List<LedgerEntry> entries = await LedgerRepository.instance
+          .getEntries(id);
       if (!mounted) return;
       setState(() {
         if (fresh != null) _customer = fresh;
-        _transactions = entries;
+        _entries = entries;
         _loading = false;
         _loadFailed = false;
       });
@@ -85,60 +87,72 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     if (saved == true) await _loadData();
   }
 
-  /// Asks first, then deletes the customer and all their records.
-  Future<void> _delete() async {
+  /// Asks first, then archives the customer. Archiving hides them from
+  /// the lists but KEEPS their khata, so nothing is lost.
+  Future<void> _archive() async {
     final bool confirmed = await showConfirmDialog(
       context,
-      title: 'Delete customer?',
+      title: 'Archive customer?',
       message:
-          'Delete ${_customer.name} and all their records? '
-          'This cannot be undone.',
-      confirmText: 'Delete',
+          '${_customer.name} will be hidden from your lists. '
+          'Their khata is kept, and you can bring them back later.',
+      confirmText: 'Archive',
       isDanger: true,
     );
     if (!confirmed) return;
 
-    await DatabaseService.instance.deleteCustomer(_customer.id!);
+    await CustomerRepository.instance.archiveCustomer(_customer.id!);
     if (!mounted) return;
 
     // The SnackBar belongs to the whole app, so it stays visible on the
     // home screen after we go back.
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Customer deleted')));
+    ).showSnackBar(SnackBar(content: Text('${_customer.name} archived')));
     Navigator.pop(context);
   }
 
   /// Opens the udhaar/payment form. Reloads if something was saved.
-  Future<void> _addTransaction(TransactionType type) async {
+  Future<void> _addEntry(EntryType type) async {
     final bool? saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            TransactionFormScreen(customer: _customer, type: type),
+        builder: (context) => EntryFormScreen(customer: _customer, type: type),
       ),
     );
     if (saved == true) await _loadData();
   }
 
-  /// Asks first, then deletes one entry (e.g. typed by mistake).
-  Future<void> _deleteTransaction(CustomerTransaction entry) async {
+  /// Asks first, then hides one entry (e.g. typed by mistake).
+  /// An "Undo" button on the message brings it straight back.
+  Future<void> _deleteEntry(LedgerEntry entry) async {
     final bool confirmed = await showConfirmDialog(
       context,
       title: 'Delete entry?',
       message:
-          '${entry.type.label} of ${formatRupees(entry.amount)} on '
-          '${formatDate(entry.date)}. This cannot be undone.',
+          '${entry.type.label} of ${formatMoney(entry.amountPaisa.abs())} on '
+          '${formatDate(entry.createdAt)}. It will be removed from the khata '
+          '(a copy stays in the activity log).',
       confirmText: 'Delete',
       isDanger: true,
     );
     if (!confirmed) return;
 
-    await DatabaseService.instance.deleteTransaction(entry.id!);
+    final LedgerRepository repo = LedgerRepository.instance;
+    await repo.deleteEntry(entry);
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Entry deleted')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Entry deleted'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await repo.restoreEntry(entry);
+            await _loadData();
+          },
+        ),
+      ),
+    );
     await _loadData();
   }
 
@@ -154,7 +168,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       phone: phone,
       message: WhatsAppService.reminderMessage(
         name: _customer.name,
-        balanceText: formatRupees(_customer.balance),
+        balanceText: formatMoney(_customer.balancePaisa),
       ),
     );
     if (!opened) {
@@ -181,9 +195,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             onPressed: _edit,
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Delete',
-            onPressed: _delete,
+            icon: const Icon(Icons.archive_outlined),
+            tooltip: 'Archive',
+            onPressed: _archive,
           ),
         ],
       ),
@@ -202,7 +216,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _addTransaction(TransactionType.gave),
+                  onPressed: () => _addEntry(EntryType.creditGiven),
                   icon: const Icon(Icons.arrow_upward),
                   label: const Text('Udhaar given'),
                   style: ElevatedButton.styleFrom(
@@ -213,7 +227,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _addTransaction(TransactionType.got),
+                  onPressed: () => _addEntry(EntryType.paymentReceived),
                   icon: const Icon(Icons.arrow_downward),
                   label: const Text('Payment received'),
                   style: ElevatedButton.styleFrom(
@@ -289,7 +303,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(_customer.name, style: AppTextStyles.heading),
-              if (phone != null) Text(phone, style: AppTextStyles.small),
+              if (phone != null)
+                Text(PakistaniPhone.display(phone), style: AppTextStyles.small),
             ],
           ),
         ),
@@ -300,7 +315,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             // `.abs()` removes the minus sign: an advance of -200
             // is shown as "Rs 200" with the label "Advance".
             Text(
-              formatRupees(_customer.balance.abs()),
+              formatMoney(_customer.balancePaisa.abs()),
               style: AppTextStyles.amountLarge.copyWith(color: balanceColor),
             ),
           ],
@@ -321,7 +336,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         message: 'Go back and open this customer again.',
       );
     }
-    if (_transactions.isEmpty) {
+    if (_entries.isEmpty) {
       return const EmptyState(
         icon: Icons.receipt_long,
         title: 'No entries yet',
@@ -335,20 +350,20 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           child: Text(
-            'History (${_transactions.length}) · long-press to delete',
+            'History (${_entries.length}) · long-press to delete',
             style: AppTextStyles.label,
           ),
         ),
         Expanded(
           child: ListView.separated(
-            itemCount: _transactions.length,
+            itemCount: _entries.length,
             // A thin line between rows (style comes from AppTheme).
             separatorBuilder: (context, index) => const Divider(),
             itemBuilder: (context, index) {
-              final CustomerTransaction entry = _transactions[index];
-              return TransactionTile(
-                transaction: entry,
-                onLongPress: () => _deleteTransaction(entry),
+              final LedgerEntry entry = _entries[index];
+              return LedgerEntryTile(
+                entry: entry,
+                onLongPress: () => _deleteEntry(entry),
               );
             },
           ),

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_spacing.dart';
 import '../core/utils/pakistani_phone.dart';
+import '../data/customer_repository.dart';
 import '../models/customer.dart';
-import '../services/database_service.dart';
 import '../widgets/confirm_dialog.dart';
 
 /// One form used for BOTH adding and editing a customer.
@@ -41,8 +41,12 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
   void initState() {
     super.initState();
     // When editing, start with the customer's current name and phone.
+    // The phone is saved as "+923001234567" but shown as "0300-1234567".
+    final String? phone = widget.customer?.phone;
     _nameController = TextEditingController(text: widget.customer?.name);
-    _phoneController = TextEditingController(text: widget.customer?.phone);
+    _phoneController = TextEditingController(
+      text: phone == null ? null : PakistaniPhone.display(phone),
+    );
   }
 
   @override
@@ -67,7 +71,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
   String? _validatePhone(String? value) {
     // Phone is optional: empty is fine.
     if (value == null || value.trim().isEmpty) return null;
-    if (PakistaniPhone.normalize(value) == null) {
+    if (!PakistaniPhone.isValid(value)) {
       return 'Enter a mobile number like 0300-1234567';
     }
     return null;
@@ -83,7 +87,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
 
     final String name = _nameController.text.trim();
     final String phoneText = _phoneController.text.trim();
-    // Empty phone is saved as null; otherwise in "0300-1234567" format.
+    // Empty phone is saved as null; otherwise as "+923001234567".
     final String? phone = phoneText.isEmpty
         ? null
         : PakistaniPhone.normalize(phoneText);
@@ -103,59 +107,76 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
     }
   }
 
-  /// Steps 2 to 4 of saving (split out so `_save` can catch errors).
+  /// Steps 2 to 5 of saving (split out so `_save` can catch errors).
   Future<void> _checkNameAndSave(String name, String? phone) async {
-    final DatabaseService db = DatabaseService.instance;
+    final CustomerRepository repo = CustomerRepository.instance;
+    final int? myId = widget.customer?.id;
 
     // 2. Same name already saved? Ask before saving a second one.
-    final bool exists = await db.customerNameExists(
-      name,
-      exceptId: widget.customer?.id,
-    );
+    final bool nameTaken = await repo.nameExists(name, exceptId: myId);
     // After every `await`, check the screen is still open before using
     // `context` (the user might have pressed Back meanwhile).
     if (!mounted) return;
-    if (exists) {
-      final bool saveAnyway = await showConfirmDialog(
-        context,
-        title: 'Name already exists',
-        message:
-            'A customer named "$name" already exists. '
-            'Save another customer with the same name?',
-        confirmText: 'Save anyway',
-      );
+    if (nameTaken &&
+        !await _askSaveAnyway(
+          title: 'Name already exists',
+          message:
+              'A customer named "$name" already exists. '
+              'Save another customer with the same name?',
+        )) {
+      return;
+    }
+
+    // 3. Same phone already saved? It is probably the same person.
+    if (phone != null) {
+      final Customer? owner = await repo.findByPhone(phone, exceptId: myId);
       if (!mounted) return;
-      if (!saveAnyway) {
-        setState(() => _saving = false);
+      if (owner != null &&
+          !await _askSaveAnyway(
+            title: 'Phone number already used',
+            message:
+                '${PakistaniPhone.display(phone)} is already saved for '
+                '"${owner.name}". It may be the same person. Save anyway?',
+          )) {
         return;
       }
     }
 
-    // 3. Save: update when editing, insert when adding.
+    // 4. Save: update when editing, insert when adding.
     final Customer? old = widget.customer;
     if (old != null) {
-      await db.updateCustomer(
-        Customer(
-          id: old.id,
-          name: name,
-          phone: phone,
-          createdAt: old.createdAt,
-        ),
-      );
+      // copyWith keeps everything else (limit, due days, tags...).
+      await repo.updateCustomer(old.copyWith(name: name, phone: () => phone));
     } else {
-      await db.insertCustomer(
+      await repo.insertCustomer(
         Customer(name: name, phone: phone, createdAt: DateTime.now()),
       );
     }
     if (!mounted) return;
 
-    // 4. Show a short message and go back, saying "something was saved".
+    // 5. Show a short message and go back, saying "something was saved".
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(_isEditing ? 'Customer updated' : 'Customer added'),
       ),
     );
     Navigator.pop(context, true);
+  }
+
+  /// Shows a "Save anyway?" question. Returns true to go on saving.
+  /// If the answer is no, the Save button works again.
+  Future<bool> _askSaveAnyway({
+    required String title,
+    required String message,
+  }) async {
+    final bool saveAnyway = await showConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmText: 'Save anyway',
+    );
+    if (!saveAnyway && mounted) setState(() => _saving = false);
+    return saveAnyway && mounted;
   }
 
   @override

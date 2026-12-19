@@ -9,11 +9,11 @@ void main() {
 
   // A small shop: some owe money, one is settled, one has an advance.
   final List<Customer> customers = [
-    Customer(id: 1, name: 'Zahid Khan', createdAt: date, balance: 500),
-    Customer(id: 2, name: 'ali Raza', createdAt: date, balance: 12400),
-    Customer(id: 3, name: 'Mehr Bibi', createdAt: date, balance: 0),
-    Customer(id: 4, name: 'Usman Shah', createdAt: date, balance: -200),
-    Customer(id: 5, name: 'Bilal Khan', createdAt: date, balance: 500),
+    Customer(id: 1, name: 'Zahid Khan', createdAt: date, balancePaisa: 500),
+    Customer(id: 2, name: 'ali Raza', createdAt: date, balancePaisa: 12400),
+    Customer(id: 3, name: 'Mehr Bibi', createdAt: date, balancePaisa: 0),
+    Customer(id: 4, name: 'Usman Shah', createdAt: date, balancePaisa: -200),
+    Customer(id: 5, name: 'Bilal Khan', createdAt: date, balancePaisa: 500),
   ];
 
   /// Just the names, to make the checks short.

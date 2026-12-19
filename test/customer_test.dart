@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:udhaar_khata/models/customer.dart';
+import 'package:udhaar_khata/models/message_language.dart';
+import 'package:udhaar_khata/models/reminder_channel.dart';
 
 /// Small tests for the Customer model. No screen is needed here,
 /// so these are plain `test`s, not `testWidgets`.
@@ -18,43 +20,95 @@ void main() {
     expect(customer.initial, '?');
   });
 
-  test('isSettled is true only when the balance is 0', () {
-    expect(Customer(name: 'A', createdAt: date).isSettled, isTrue);
-    expect(
-      Customer(name: 'B', createdAt: date, balance: 50).isSettled,
-      isFalse,
+  test('owes, settled, advance and over-limit', () {
+    Customer withBalance(int paisa, {int? limit}) => Customer(
+      name: 'A',
+      createdAt: date,
+      balancePaisa: paisa,
+      creditLimitPaisa: limit,
     );
+
+    expect(withBalance(0).isSettled, isTrue);
+    expect(withBalance(30000).owesMoney, isTrue);
+    expect(withBalance(-10000).hasAdvance, isTrue);
+    expect(withBalance(-10000).owesMoney, isFalse);
+    expect(withBalance(60000, limit: 50000).isOverLimit, isTrue);
+    expect(withBalance(50000, limit: 50000).isOverLimit, isFalse);
+    expect(withBalance(60000).isOverLimit, isFalse); // no limit set
   });
 
-  test('toMap and fromMap keep the same data', () {
+  test('toMap and fromMap keep all the details', () {
     final customer = Customer(
       name: 'Zahid Khan',
-      phone: '0300-1234567',
+      phone: '+923001234567',
+      altPhone: '+923451234567',
+      address: 'Main Bazar',
       createdAt: date,
+      creditLimitPaisa: 500000,
+      defaultDueDays: 15,
+      fixedMonthlyDueDay: 10,
+      remindersEnabled: false,
+      preferredChannel: ReminderChannel.sms,
+      messageLanguage: MessageLanguage.urdu,
+      tags: ['salaried', 'neighbour'],
     );
 
-    // Pretend the database saved it with id 7 and calculated a balance.
-    final Map<String, Object?> row = {
+    // Pretend the database saved it with id 7 and cached a balance.
+    final Customer loaded = Customer.fromMap({
       ...customer.toMap(),
       'id': 7,
-      'balance': 1200,
-    };
-    final Customer loaded = Customer.fromMap(row);
+      'balance_paisa': 120000,
+      'last_payment_at': '2026-12-01T10:00:00.000',
+    });
 
     expect(loaded.id, 7);
     expect(loaded.name, 'Zahid Khan');
-    expect(loaded.phone, '0300-1234567');
+    expect(loaded.phone, '+923001234567');
+    expect(loaded.altPhone, '+923451234567');
+    expect(loaded.address, 'Main Bazar');
     expect(loaded.createdAt, date);
-    expect(loaded.balance, 1200);
+    expect(loaded.creditLimitPaisa, 500000);
+    expect(loaded.defaultDueDays, 15);
+    expect(loaded.fixedMonthlyDueDay, 10);
+    expect(loaded.remindersEnabled, isFalse);
+    expect(loaded.preferredChannel, ReminderChannel.sms);
+    expect(loaded.messageLanguage, MessageLanguage.urdu);
+    expect(loaded.tags, ['salaried', 'neighbour']);
+    expect(loaded.balancePaisa, 120000);
+    expect(loaded.lastPaymentAt, DateTime(2026, 12, 1, 10));
+    expect(loaded.oldestUnpaidAt, isNull);
   });
 
-  test('toMap does not save id or balance', () {
+  test('toMap does not save the id or the cached numbers', () {
     final Map<String, Object?> row = Customer(
       name: 'A',
       createdAt: date,
-      balance: 99,
+      balancePaisa: 99,
     ).toMap();
     expect(row.containsKey('id'), isFalse);
-    expect(row.containsKey('balance'), isFalse);
+    expect(row.containsKey('balance_paisa'), isFalse);
+  });
+
+  test('copyWith changes only what is given, and can clear a field', () {
+    final customer = Customer(
+      id: 3,
+      name: 'Ali',
+      phone: '+923001234567',
+      createdAt: date,
+      creditLimitPaisa: 100000,
+      tags: ['x'],
+      balancePaisa: 5000,
+    );
+    final Customer edited = customer.copyWith(
+      name: 'Ali Raza',
+      phone: () => null,
+    );
+
+    expect(edited.id, 3);
+    expect(edited.name, 'Ali Raza');
+    expect(edited.phone, isNull); // cleared
+    expect(edited.creditLimitPaisa, 100000); // kept
+    expect(edited.tags, ['x']); // kept
+    expect(edited.balancePaisa, 5000); // kept
   });
 }

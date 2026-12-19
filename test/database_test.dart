@@ -1,0 +1,351 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:udhaar_khata/data/activity_log_repository.dart';
+import 'package:udhaar_khata/data/app_database.dart';
+import 'package:udhaar_khata/data/customer_repository.dart';
+import 'package:udhaar_khata/data/ledger_repository.dart';
+import 'package:udhaar_khata/data/settings_repository.dart';
+import 'package:udhaar_khata/data/template_repository.dart';
+import 'package:udhaar_khata/models/activity_log_entry.dart';
+import 'package:udhaar_khata/models/app_settings.dart';
+import 'package:udhaar_khata/models/customer.dart';
+import 'package:udhaar_khata/models/ledger_entry.dart';
+
+/// Tests with a REAL SQLite database on the computer (sqflite_common_ffi),
+/// so we can prove that upgrading keeps all old data, and that the
+/// repositories keep balances and the activity log correct.
+void main() {
+  late Directory tempDir;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() {
+    // A fresh, empty folder for each test's database file.
+    tempDir = Directory.systemTemp.createTempSync('udhaar_test_');
+  });
+
+  tearDown(() {
+    tempDir.deleteSync(recursive: true);
+  });
+
+  /// Opens the app's database (current version) at a test file.
+  AppDatabase openAppDb(String name) => AppDatabase(
+    factoryOverride: databaseFactoryFfi,
+    pathOverride: join(tempDir.path, name),
+  );
+
+  group('upgrade from version 1', () {
+    /// Makes a database exactly like the old app (version 1) did.
+    Future<void> createVersion1(String path) async {
+      final Database db = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (db, version) async {
+            await db.execute('''
+              CREATE TABLE customers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL, phone TEXT, created_at TEXT NOT NULL)
+            ''');
+            await db.execute('''
+              CREATE TABLE transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                customer_id INTEGER NOT NULL
+                  REFERENCES customers(id) ON DELETE CASCADE,
+                type TEXT NOT NULL CHECK (type IN ('gave', 'got')),
+                amount INTEGER NOT NULL CHECK (amount > 0),
+                date TEXT NOT NULL, note TEXT)
+            ''');
+            await db.execute(
+              'CREATE INDEX idx_transactions_customer '
+              'ON transactions(customer_id)',
+            );
+          },
+        ),
+      );
+
+      // Zahid: Rs 1,000 + Rs 500 udhaar, paid Rs 300 -> owes Rs 1,200.
+      await db.insert('customers', {
+        'name': 'Zahid Khan',
+        'phone': '0300-1234567',
+        'created_at': '2026-12-01T09:00:00.000',
+      });
+      // Mehr: no phone, no entries.
+      await db.insert('customers', {
+        'name': 'Mehr Bibi',
+        'phone': null,
+        'created_at': '2026-12-02T09:00:00.000',
+      });
+      for (final row in [
+        {'type': 'gave', 'amount': 1000, 'date': '2026-12-01', 'note': 'Atta'},
+        {'type': 'gave', 'amount': 500, 'date': '2026-12-05', 'note': null},
+        {'type': 'got', 'amount': 300, 'date': '2026-12-06', 'note': null},
+      ]) {
+        await db.insert('transactions', {'customer_id': 1, ...row});
+      }
+      await db.close();
+    }
+
+    test('keeps every customer and entry, in paisa', () async {
+      final String path = join(tempDir.path, 'old.db');
+      await createVersion1(path);
+
+      final AppDatabase appDb = openAppDb('old.db');
+      final customers = CustomerRepository(appDb);
+      final ledger = LedgerRepository(appDb);
+
+      // Customers survive, with the phone in the new saved format.
+      final List<Customer> all = await customers.getCustomers();
+      expect(all.map((c) => c.name), ['Mehr Bibi', 'Zahid Khan']);
+      final Customer zahid = all.last;
+      expect(zahid.phone, '+923001234567');
+      expect(all.first.phone, isNull);
+      expect(zahid.isArchived, isFalse);
+      expect(zahid.remindersEnabled, isTrue);
+
+      // The cached balance: (1000 + 500 - 300) rupees = 120000 paisa.
+      expect(zahid.balancePaisa, 120000);
+      expect(all.first.balancePaisa, 0);
+
+      // Entries: same ids, new type names, x100, the day at 12:00.
+      final List<LedgerEntry> entries = await ledger.getEntries(zahid.id!);
+      expect(entries.length, 3);
+      final LedgerEntry atta = entries.firstWhere((e) => e.id == 1);
+      expect(atta.type, EntryType.creditGiven);
+      expect(atta.amountPaisa, 100000);
+      expect(atta.note, 'Atta');
+      expect(atta.createdAt, DateTime(2026, 12, 1, 12));
+      expect(atta.dueDate, DateTime(2026, 12, 8)); // 7 days later
+      final LedgerEntry paid = entries.firstWhere((e) => e.id == 3);
+      expect(paid.type, EntryType.paymentReceived);
+      expect(paid.amountPaisa, 30000);
+      expect(paid.dueDate, isNull);
+
+      // FIFO: the Rs 300 payment went to the 1 Dec udhaar, so the
+      // oldest unpaid udhaar is still 1 Dec.
+      expect(zahid.oldestUnpaidAt, DateTime(2026, 12, 1, 12));
+      expect(zahid.lastPaymentAt, DateTime(2026, 12, 6, 12));
+
+      // New ids continue after the old ones.
+      final int newId = await ledger.addEntry(
+        LedgerEntry(
+          customerId: zahid.id!,
+          type: EntryType.paymentReceived,
+          amountPaisa: 20000,
+          createdAt: DateTime(2026, 12, 7),
+        ),
+      );
+      expect(newId, 4);
+
+      // The old table is gone, the templates exist, the upgrade is logged.
+      final Database db = await appDb.database;
+      expect(await db.getVersion(), 2);
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      );
+      expect(tables.map((t) => t['name']), isNot(contains('transactions')));
+      expect(await TemplateRepository(appDb).getTemplates(), hasLength(7));
+      final log = await db.query(
+        'activity_log',
+        where: 'action = ?',
+        whereArgs: [ActivityAction.databaseUpgrade],
+      );
+      expect(log, hasLength(1));
+
+      await appDb.close();
+    });
+
+    test('opening the upgraded database again changes nothing', () async {
+      final String path = join(tempDir.path, 'old.db');
+      await createVersion1(path);
+
+      final AppDatabase first = openAppDb('old.db');
+      final before = await CustomerRepository(first).getCustomers();
+      await first.close();
+
+      final AppDatabase second = openAppDb('old.db');
+      final after = await CustomerRepository(second).getCustomers();
+      expect(
+        after.map((c) => c.balancePaisa),
+        before.map((c) => c.balancePaisa),
+      );
+      expect(await TemplateRepository(second).getTemplates(), hasLength(7));
+      await second.close();
+    });
+  });
+
+  group('repositories on a new database', () {
+    late AppDatabase appDb;
+    late CustomerRepository customers;
+    late LedgerRepository ledger;
+    late int ali;
+
+    setUp(() async {
+      appDb = openAppDb('new.db');
+      customers = CustomerRepository(appDb);
+      ledger = LedgerRepository(appDb);
+      ali = await customers.insertCustomer(
+        Customer(
+          name: 'Ali Raza',
+          phone: '+923451234567',
+          createdAt: DateTime(2026, 12, 1),
+        ),
+      );
+    });
+
+    tearDown(() => appDb.close());
+
+    Future<Customer> reload() async => (await customers.getCustomer(ali))!;
+
+    LedgerEntry credit(int paisa, DateTime when) => LedgerEntry(
+      customerId: ali,
+      type: EntryType.creditGiven,
+      amountPaisa: paisa,
+      createdAt: when,
+    );
+
+    test('a new database starts with the default templates', () async {
+      expect(await TemplateRepository(appDb).getTemplates(), hasLength(7));
+    });
+
+    test('adding entries updates the cached balance', () async {
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2)));
+      await ledger.addEntry(
+        LedgerEntry(
+          customerId: ali,
+          type: EntryType.paymentReceived,
+          amountPaisa: 20000,
+          createdAt: DateTime(2026, 12, 3),
+        ),
+      );
+      final Customer c = await reload();
+      expect(c.balancePaisa, 30000);
+      expect(c.lastPaymentAt, DateTime(2026, 12, 3));
+    });
+
+    test('udhaar gets a due date from the settings', () async {
+      await SettingsRepository(
+        appDb,
+      ).save(const AppSettings(globalDefaultDueDays: 10));
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2, 15)));
+      final LedgerEntry saved = (await ledger.getEntries(ali)).single;
+      expect(saved.dueDate, DateTime(2026, 12, 12));
+
+      // A customer's own setting wins over the shop default.
+      final Customer c = await reload();
+      await customers.updateCustomer(c.copyWith(defaultDueDays: () => 3));
+      await ledger.addEntry(credit(10000, DateTime(2026, 12, 4)));
+      final LedgerEntry second = (await ledger.getEntries(ali)).first;
+      expect(second.dueDate, DateTime(2026, 12, 7));
+    });
+
+    test('delete hides the entry, undo brings it back, both logged', () async {
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2)));
+      final LedgerEntry entry = (await ledger.getEntries(ali)).single;
+
+      await ledger.deleteEntry(entry, reason: 'wrong customer');
+      expect(await ledger.getEntries(ali), isEmpty);
+      expect(await ledger.getEntries(ali, includeDeleted: true), hasLength(1));
+      expect((await reload()).balancePaisa, 0);
+
+      await ledger.restoreEntry(entry);
+      expect(await ledger.getEntries(ali), hasLength(1));
+      expect((await reload()).balancePaisa, 50000);
+
+      final actions = (await ActivityLogRepository(
+        appDb,
+      ).getForCustomer(ali)).map((l) => l.action);
+      expect(actions, [
+        ActivityAction.entryRestore,
+        ActivityAction.entryDelete,
+        ActivityAction.entryCreate,
+        ActivityAction.customerCreate,
+      ]);
+    });
+
+    test('editing an entry saves the reason and the old value', () async {
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2)));
+      final LedgerEntry entry = (await ledger.getEntries(ali)).single;
+
+      await ledger.editEntry(
+        entry.copyWith(amountPaisa: 45000),
+        reason: 'typed 500 instead of 450',
+      );
+      final LedgerEntry edited = (await ledger.getEntries(ali)).single;
+      expect(edited.amountPaisa, 45000);
+      expect(edited.editReason, 'typed 500 instead of 450');
+      expect(edited.editedAt, isNotNull);
+      expect((await reload()).balancePaisa, 45000);
+
+      final ActivityLogEntry log = (await ActivityLogRepository(
+        appDb,
+      ).getForCustomer(ali)).first;
+      expect(log.action, ActivityAction.entryEdit);
+      expect(log.oldValue, contains('"amount_paisa":50000'));
+      expect(log.newValue, contains('"amount_paisa":45000'));
+    });
+
+    test('archive hides a customer; unarchive brings them back', () async {
+      await customers.archiveCustomer(ali);
+      expect(await customers.getCustomers(), isEmpty);
+      expect(await customers.getCustomers(archived: true), hasLength(1));
+
+      await customers.unarchiveCustomer(ali);
+      expect(await customers.getCustomers(), hasLength(1));
+    });
+
+    test('permanent delete removes the entries but keeps the log', () async {
+      await ledger.addEntry(credit(50000, DateTime(2026, 12, 2)));
+      await customers.deleteCustomerPermanently(ali);
+
+      expect(await customers.getCustomer(ali), isNull);
+      expect(await ledger.getEntries(ali, includeDeleted: true), isEmpty);
+      final log = await ActivityLogRepository(appDb).getForCustomer(ali);
+      expect(log.first.action, ActivityAction.customerDelete);
+      expect(log.first.oldValue, contains('Ali Raza'));
+    });
+
+    test('duplicate name and phone checks', () async {
+      expect(await customers.nameExists('ali raza'), isTrue);
+      expect(await customers.nameExists('ali raza', exceptId: ali), isFalse);
+      expect((await customers.findByPhone('+923451234567'))?.id, ali);
+      expect(
+        await customers.findByPhone('+923451234567', exceptId: ali),
+        isNull,
+      );
+      expect(await customers.findByPhone('+923000000000'), isNull);
+    });
+
+    test('settings: defaults first, then what was saved', () async {
+      final SettingsRepository settings = SettingsRepository(appDb);
+      expect((await settings.load()).globalDefaultDueDays, 7);
+      expect((await settings.load()).hideAmountsByDefault, isTrue);
+
+      await settings.save(
+        const AppSettings(shopName: 'Test Shop', hideAmountsByDefault: false),
+      );
+      final AppSettings loaded = await settings.load();
+      expect(loaded.shopName, 'Test Shop');
+      expect(loaded.hideAmountsByDefault, isFalse);
+    });
+
+    test('the database refuses a payment of 0 or less', () async {
+      expect(
+        () => ledger.addEntry(
+          LedgerEntry(
+            customerId: ali,
+            type: EntryType.paymentReceived,
+            amountPaisa: 0,
+            createdAt: DateTime(2026, 12, 2),
+          ),
+        ),
+        throwsA(isA<DatabaseException>()),
+      );
+    });
+  });
+}

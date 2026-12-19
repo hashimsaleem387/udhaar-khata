@@ -1,3 +1,9 @@
+import 'dart:convert';
+
+import '../core/utils/date_format.dart';
+import 'message_language.dart';
+import 'reminder_channel.dart';
+
 /// One customer of the shop.
 ///
 /// A "model" is a small class that only holds data. Using a class instead
@@ -11,29 +17,82 @@ class Customer {
   /// The customer's name, e.g. "Zahid Khan". Always required.
   final String name;
 
-  /// Phone number in Pakistani format, e.g. "0300-1234567".
-  /// The `?` means it can be empty (null), because phone is optional.
+  /// Phone saved as "+923001234567" (see PakistaniPhone). Optional.
   final String? phone;
+
+  /// A second phone number, saved the same way. Optional.
+  final String? altPhone;
+
+  final String? address;
+
+  /// Your private notes about this customer.
+  final String? notes;
 
   /// When the customer was added.
   final DateTime createdAt;
 
-  /// How much this customer owes, in rupees.
-  ///
-  /// This is NOT saved in the database. It is calculated when the
-  /// customers are loaded: all "udhaar given" minus all "payment received".
-  ///
-  /// - more than 0: the customer owes you (udhaar)
-  /// - 0: settled
-  /// - less than 0: the customer paid extra (advance), you owe them
-  final int balance;
+  /// Archived customers are hidden from the lists but NOT deleted,
+  /// so their history is kept as proof.
+  final bool isArchived;
+
+  /// The most udhaar you want this customer to have. Null = no limit.
+  final int? creditLimitPaisa;
+
+  /// Days this customer gets to pay. Null = use the shop's default.
+  final int? defaultDueDays;
+
+  /// For salaried customers: they pay on this day of every month
+  /// (e.g. 10 = the 10th). Null = not used.
+  final int? fixedMonthlyDueDay;
+
+  /// False = never send this customer automatic reminders.
+  final bool remindersEnabled;
+
+  final ReminderChannel preferredChannel;
+  final MessageLanguage messageLanguage;
+
+  /// Your own labels, e.g. ["neighbour", "salaried"].
+  final List<String> tags;
+
+  // ---- Cached numbers ----
+  // These are worked out from the ledger and saved on the customer every
+  // time an entry is saved, so the home list loads fast without adding up
+  // every entry again. Only the repository writes them.
+
+  /// How much this customer owes, in paisa.
+  /// More than 0: they owe you. 0: settled. Less than 0: advance.
+  final int balancePaisa;
+
+  /// When the oldest udhaar that is still unpaid was given (FIFO).
+  /// Null when nothing is unpaid.
+  final DateTime? oldestUnpaidAt;
+
+  /// The newest entry of any kind. Null if there are no entries.
+  final DateTime? lastActivityAt;
+
+  /// The newest payment. Null if they never paid.
+  final DateTime? lastPaymentAt;
 
   const Customer({
     this.id,
     required this.name,
     this.phone,
+    this.altPhone,
+    this.address,
+    this.notes,
     required this.createdAt,
-    this.balance = 0,
+    this.isArchived = false,
+    this.creditLimitPaisa,
+    this.defaultDueDays,
+    this.fixedMonthlyDueDay,
+    this.remindersEnabled = true,
+    this.preferredChannel = ReminderChannel.whatsapp,
+    this.messageLanguage = MessageLanguage.romanUrdu,
+    this.tags = const [],
+    this.balancePaisa = 0,
+    this.oldestUnpaidAt,
+    this.lastActivityAt,
+    this.lastPaymentAt,
   });
 
   /// First letter of the name, shown in the round avatar.
@@ -44,13 +103,19 @@ class Customer {
   }
 
   /// True when the customer owes nothing.
-  bool get isSettled => balance == 0;
+  bool get isSettled => balancePaisa == 0;
 
   /// True when the customer owes you money (shown in red).
-  bool get owesMoney => balance > 0;
+  bool get owesMoney => balancePaisa > 0;
 
   /// True when the customer paid more than they owed.
-  bool get hasAdvance => balance < 0;
+  bool get hasAdvance => balancePaisa < 0;
+
+  /// True when they owe more than their credit limit.
+  bool get isOverLimit {
+    final int? limit = creditLimitPaisa;
+    return limit != null && balancePaisa > limit;
+  }
 
   // ---- Converting to and from the database ----
   // The database only understands rows of "column name -> value", which
@@ -58,25 +123,109 @@ class Customer {
   // the rest of the app works with Customer objects.
 
   /// Turns this customer into a database row.
-  /// `id` and `balance` are left out: the database creates the id itself,
-  /// and the balance is never stored.
+  /// Left out: `id` (the database makes it) and the cached numbers
+  /// (only the repository writes those, after adding up the ledger).
   Map<String, Object?> toMap() {
     return {
       'name': name,
       'phone': phone,
+      'alt_phone': altPhone,
+      'address': address,
+      'notes': notes,
       'created_at': createdAt.toIso8601String(),
+      // SQLite has no true/false, so we save 1 or 0.
+      'is_archived': isArchived ? 1 : 0,
+      'credit_limit_paisa': creditLimitPaisa,
+      'default_due_days': defaultDueDays,
+      'fixed_monthly_due_day': fixedMonthlyDueDay,
+      'reminders_enabled': remindersEnabled ? 1 : 0,
+      // `.name` saves the enum as text: 'whatsapp', 'romanUrdu'...
+      'preferred_channel': preferredChannel.name,
+      'message_language': messageLanguage.name,
+      // A list is saved as JSON text: ["neighbour","salaried"].
+      'tags': jsonEncode(tags),
     };
   }
 
   /// Builds a Customer from a database row.
   factory Customer.fromMap(Map<String, Object?> row) {
+    final String? tagsJson = row['tags'] as String?;
     return Customer(
       id: row['id'] as int,
       name: row['name'] as String,
       phone: row['phone'] as String?,
+      altPhone: row['alt_phone'] as String?,
+      address: row['address'] as String?,
+      notes: row['notes'] as String?,
       createdAt: DateTime.parse(row['created_at'] as String),
-      // `balance` only exists when the query calculated it; otherwise 0.
-      balance: (row['balance'] as int?) ?? 0,
+      isArchived: row['is_archived'] == 1,
+      creditLimitPaisa: row['credit_limit_paisa'] as int?,
+      defaultDueDays: row['default_due_days'] as int?,
+      fixedMonthlyDueDay: row['fixed_monthly_due_day'] as int?,
+      // A missing value counts as "on".
+      remindersEnabled: row['reminders_enabled'] != 0,
+      preferredChannel: ReminderChannel.values.byName(
+        (row['preferred_channel'] as String?) ?? 'whatsapp',
+      ),
+      messageLanguage: MessageLanguage.values.byName(
+        (row['message_language'] as String?) ?? 'romanUrdu',
+      ),
+      tags: tagsJson == null
+          ? const []
+          : List<String>.from(jsonDecode(tagsJson) as List),
+      balancePaisa: (row['balance_paisa'] as int?) ?? 0,
+      oldestUnpaidAt: parseDateOrNull(row['oldest_unpaid_at']),
+      lastActivityAt: parseDateOrNull(row['last_activity_at']),
+      lastPaymentAt: parseDateOrNull(row['last_payment_at']),
+    );
+  }
+
+  /// A copy with some details changed, e.g. after editing the form.
+  /// The id, createdAt and cached numbers always stay the same.
+  ///
+  /// Nullable fields are passed with a small function, `() => value`,
+  /// so we can tell "set it to null" apart from "leave it as it is".
+  Customer copyWith({
+    String? name,
+    String? Function()? phone,
+    String? Function()? altPhone,
+    String? Function()? address,
+    String? Function()? notes,
+    bool? isArchived,
+    int? Function()? creditLimitPaisa,
+    int? Function()? defaultDueDays,
+    int? Function()? fixedMonthlyDueDay,
+    bool? remindersEnabled,
+    ReminderChannel? preferredChannel,
+    MessageLanguage? messageLanguage,
+    List<String>? tags,
+  }) {
+    return Customer(
+      id: id,
+      name: name ?? this.name,
+      phone: phone == null ? this.phone : phone(),
+      altPhone: altPhone == null ? this.altPhone : altPhone(),
+      address: address == null ? this.address : address(),
+      notes: notes == null ? this.notes : notes(),
+      createdAt: createdAt,
+      isArchived: isArchived ?? this.isArchived,
+      creditLimitPaisa: creditLimitPaisa == null
+          ? this.creditLimitPaisa
+          : creditLimitPaisa(),
+      defaultDueDays: defaultDueDays == null
+          ? this.defaultDueDays
+          : defaultDueDays(),
+      fixedMonthlyDueDay: fixedMonthlyDueDay == null
+          ? this.fixedMonthlyDueDay
+          : fixedMonthlyDueDay(),
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      preferredChannel: preferredChannel ?? this.preferredChannel,
+      messageLanguage: messageLanguage ?? this.messageLanguage,
+      tags: tags ?? this.tags,
+      balancePaisa: balancePaisa,
+      oldestUnpaidAt: oldestUnpaidAt,
+      lastActivityAt: lastActivityAt,
+      lastPaymentAt: lastPaymentAt,
     );
   }
 }

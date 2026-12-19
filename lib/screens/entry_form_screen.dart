@@ -6,38 +6,38 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
+import '../data/ledger_repository.dart';
 import '../models/customer.dart';
-import '../models/customer_transaction.dart';
-import '../services/database_service.dart';
+import '../models/ledger_entry.dart';
 
 /// Form to record one "Udhaar given" or "Payment received".
 ///
 /// The same screen is used for both: `type` decides the title,
 /// the colour and what gets saved.
 /// When it closes it sends back `true` if an entry was saved.
-class TransactionFormScreen extends StatefulWidget {
+class EntryFormScreen extends StatefulWidget {
   /// Whose khata this entry goes into.
   final Customer customer;
 
-  /// Udhaar given (gave) or payment received (got).
-  final TransactionType type;
+  /// Udhaar given or payment received.
+  final EntryType type;
 
-  const TransactionFormScreen({
+  const EntryFormScreen({
     super.key,
     required this.customer,
     required this.type,
   });
 
   @override
-  State<TransactionFormScreen> createState() => _TransactionFormScreenState();
+  State<EntryFormScreen> createState() => _EntryFormScreenState();
 }
 
-class _TransactionFormScreenState extends State<TransactionFormScreen> {
+class _EntryFormScreenState extends State<EntryFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
 
-  /// The chosen date. Starts as today.
+  /// The chosen day. Starts as today.
   DateTime _date = today();
 
   /// True while saving, so the button can't be pressed twice.
@@ -45,7 +45,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
 
   /// Red for udhaar given, green for payment received.
   Color get _color =>
-      widget.type == TransactionType.gave ? AppColors.gave : AppColors.got;
+      widget.type == EntryType.creditGiven ? AppColors.gave : AppColors.got;
 
   @override
   void dispose() {
@@ -78,21 +78,31 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (picked != null) setState(() => _date = picked);
   }
 
+  /// The exact time to save: now if the day is today; otherwise midday
+  /// of the chosen day (we don't know the real time of an old entry).
+  DateTime get _createdAt {
+    if (_date == today()) return DateTime.now();
+    return DateTime(_date.year, _date.month, _date.day, 12);
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
-    final int amount = int.parse(_amountController.text.trim());
+    // The box takes whole rupees; the database keeps paisa.
+    final int amountPaisa = rupeesToPaisa(
+      int.parse(_amountController.text.trim()),
+    );
     final String note = _noteController.text.trim();
 
     setState(() => _saving = true);
     try {
-      await DatabaseService.instance.insertTransaction(
-        CustomerTransaction(
+      await LedgerRepository.instance.addEntry(
+        LedgerEntry(
           customerId: widget.customer.id!,
           type: widget.type,
-          amount: amount,
-          date: _date,
+          amountPaisa: amountPaisa,
+          createdAt: _createdAt,
           // An empty note is saved as "no note" (null).
           note: note.isEmpty ? null : note,
         ),
@@ -100,12 +110,14 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${widget.type.label}: ${formatRupees(amount)} saved'),
+          content: Text(
+            '${widget.type.label}: ${formatMoney(amountPaisa)} saved',
+          ),
         ),
       );
       Navigator.pop(context, true);
     } catch (error) {
-      debugPrint('Could not save transaction: $error');
+      debugPrint('Could not save entry: $error');
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

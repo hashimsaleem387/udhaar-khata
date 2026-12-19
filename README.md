@@ -8,15 +8,17 @@ All data is saved on the phone itself: no internet or account needed.
 ## Features
 
 **Customers**
-- Add, edit and delete customers (name required, phone optional)
-- Pakistani mobile numbers checked and saved in one format: `0300-1234567`
-- Warning when a customer with the same name already exists
-- Deleting a customer asks first and removes all their records
+- Add, edit and archive customers (name required, phone optional)
+- Pakistani mobile numbers checked, saved as `+923001234567` and shown as `0300-1234567`
+- Warning when a customer with the same name or phone number already exists
+- Archiving a customer asks first, hides them and keeps their whole khata
 
 **Udhaar and payments**
 - Record **Udhaar given** and **Payment received** with amount, date and an optional note
-- Full history per customer, newest first; long-press an entry to delete it
-- Balance is always calculated from the history, never typed in
+- Full history per customer, newest first; long-press an entry to delete it (with Undo)
+- Deleted entries are only hidden, and every change is written to an activity log as proof
+- Each udhaar gets a due date (customer setting or the shop default of 7 days)
+- Balance is always calculated from the history, never typed in, and cached for speed
 - Advance payments (customer paid extra) shown separately in green
 
 **Home screen**
@@ -50,16 +52,23 @@ flutter test         # run all tests
 flutter analyze      # check the code
 ```
 
-Use a phone or emulator: the database (`sqflite`) does not work in the Windows desktop build.
+Use a phone, an emulator or Chrome (`flutter run -d chrome`). The Windows desktop build has no database.
+
+On the web, the database runs as SQLite in WebAssembly. The files `web/sqlite3.wasm` and
+`web/sqflite_sw.js` come from `dart run sqflite_common_ffi_web:setup`. Run it again after
+upgrading `sqflite_common_ffi_web`.
 
 ## Packages
 
 | Package | Why |
 |---|---|
 | `sqflite` | Offline database on the phone |
+| `sqflite_common_ffi_web` | The same database in the browser (web build) |
 | `path` | Builds the database file path |
+| `intl` | Number formatting (`Rs 12,400`) |
 | `url_launcher` | Opens WhatsApp for reminders |
 | `google_fonts` | Inter font |
+| `sqflite_common_ffi` (tests only) | Real SQLite in tests, to check database upgrades |
 
 ## Project structure
 
@@ -68,19 +77,32 @@ lib/
   main.dart              App start, theme, first screen
   core/theme/            Colours, spacing, text styles, app theme
   core/utils/            Phone, date, money, search helpers
-  models/                Customer, CustomerTransaction
-  services/              DatabaseService (sqflite), WhatsAppService
+  models/                Customer, LedgerEntry, PaymentPromise, Reminder, ...
+  data/                  Database, tables + upgrades, repositories
+  services/              Business logic: balance/FIFO, due dates, WhatsApp
   screens/               Home, customer detail, customer form, entry form
   widgets/               Reusable pieces (tiles, cards, dialogs, empty states)
-test/                    Unit and widget tests
+test/                    Unit, widget and database tests
 ```
 
-### Database
+### Database (version 2)
 
-- `customers`: id, name, phone, created_at
-- `transactions`: id, customer_id → customers.id (**ON DELETE CASCADE**), type (`gave`/`got`), amount (> 0), date, note
+All money is stored as **integer paisa** (Rs 1 = 100).
 
-Balance = sum of `gave` − sum of `got`.
+- `customers`: details, due-date and reminder settings, archive flag, and
+  cached numbers (balance, oldest unpaid udhaar, last activity/payment)
+- `ledger_entries`: creditGiven / paymentReceived / writeOff / adjustment,
+  amount in paisa, due date, soft delete, edit reason
+- `payment_promises`, `reminders`, `reminder_batches`, `reminder_templates`
+- `activity_log`: append-only proof of every change
+- `app_settings`: key → value
+
+Balance = credit given − payments − write-offs ± adjustments (deleted
+entries are ignored). Payments clear the **oldest** udhaar first (FIFO).
+
+When a version 1 database is upgraded, the old file is first copied to
+`udhaar_khata_backup_before_v2.db`. The upgrade runs as a single step and
+changes nothing if any part fails.
 
 ## App icon
 

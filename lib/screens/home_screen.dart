@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/customer_search.dart';
+import '../data/customer_repository.dart';
 import '../models/customer.dart';
-import '../services/database_service.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/search_field.dart';
@@ -49,10 +49,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadCustomers();
   }
 
-  /// Reads all customers from the database and redraws the screen.
+  /// Reads all customers (not archived ones) and redraws the screen.
   Future<void> _loadCustomers() async {
     try {
-      final List<Customer> customers = await DatabaseService.instance
+      final List<Customer> customers = await CustomerRepository.instance
           .getCustomers();
       // The user may have left the screen while we were loading.
       if (!mounted) return;
@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // The total always counts ALL customers, even while searching.
     // Only customers who owe money are added (advances are skipped).
     final List<Customer> owing = _customers.where((c) => c.owesMoney).toList();
-    final int total = owing.fold(0, (sum, c) => sum + c.balance);
+    final int total = owing.fold(0, (sum, c) => sum + c.balancePaisa);
 
     return Scaffold(
       appBar: AppBar(

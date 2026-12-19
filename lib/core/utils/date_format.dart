@@ -1,5 +1,4 @@
 // Small helpers for showing and saving dates.
-// Written by hand so we don't need an extra package for a few functions.
 
 /// Short month names. Index 0 is January.
 const List<String> _months = [
@@ -12,16 +11,38 @@ String formatDate(DateTime date) {
   return '${date.day} ${_months[date.month - 1]} ${date.year}';
 }
 
+/// Shows a date and time: "17 Dec 2026, 3:05 PM".
+String formatDateTime(DateTime date) {
+  final int hour12 = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final String minute = date.minute.toString().padLeft(2, '0');
+  final String amPm = date.hour < 12 ? 'AM' : 'PM';
+  return '${formatDate(date)}, $hour12:$minute $amPm';
+}
+
 /// Turns a date into "2026-12-17" for saving in the database.
-/// `padLeft(2, '0')` turns 5 into "05", so every date has the same length.
+/// `padLeft(2, '0')` turns 5 into "05", so every date has the same length
+/// and sorting the text also sorts the dates.
 String toDateOnlyString(DateTime date) {
   final String month = date.month.toString().padLeft(2, '0');
   final String day = date.day.toString().padLeft(2, '0');
   return '${date.year}-$month-$day';
 }
 
+/// The same day with the time removed (midnight).
+DateTime dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
+
 /// Today's date with the time removed (midnight).
-DateTime today() {
-  final DateTime now = DateTime.now();
-  return DateTime(now.year, now.month, now.day);
+DateTime today() => dateOnly(DateTime.now());
+
+/// Whole calendar days from `from` to `to` (the times are ignored):
+/// 17 Dec 11 PM -> 18 Dec 1 AM counts as 1 day.
+int daysBetween(DateTime from, DateTime to) {
+  // UTC dates avoid a wrong answer on days when the clocks change.
+  final DateTime a = DateTime.utc(from.year, from.month, from.day);
+  final DateTime b = DateTime.utc(to.year, to.month, to.day);
+  return b.difference(a).inDays;
 }
+
+/// Reads a date saved as text, or null if there is none.
+DateTime? parseDateOrNull(Object? value) =>
+    value == null ? null : DateTime.parse(value as String);
