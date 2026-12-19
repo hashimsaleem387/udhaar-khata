@@ -9,6 +9,7 @@ import '../models/payment_promise.dart';
 import '../services/due_date_calculator.dart';
 import 'activity_log_repository.dart';
 import 'app_database.dart';
+import 'auto_reminder_repository.dart';
 import 'customer_cache.dart';
 import 'data_changes.dart';
 import 'promise_repository.dart';
@@ -172,15 +173,19 @@ class LedgerRepository {
     DataChanges.instance.notify();
   }
 
-  /// The due date for new udhaar when none was given.
   /// A payment may have kept a promise: check this customer's pending one.
+  /// If they owe nothing now, their unsent automatic reminders are
+  /// cancelled.
   Future<void> _checkPromises(DatabaseExecutor txn, int customerId) async {
     await PromiseRepository.evaluatePending(
       txn,
       customerId: customerId,
       now: DateTime.now(),
     );
+    await AutoReminderRepository.cancelUnneeded(txn, customerId: customerId);
   }
+
+  /// The due date for new udhaar when none was given.
 
   Future<DateTime> _defaultDueDate(
     DatabaseExecutor txn,

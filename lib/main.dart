@@ -68,8 +68,9 @@ class _MyAppState extends State<MyApp> {
   /// 2. keep planned notifications in step with the database
   /// 3. check promises now (kept? broken?) and once a day in the background
   /// 4. if a notification opened the app, act on it
+  /// On the web only step 3 runs (promises and the "Due today" list).
   Future<void> _startReminders() async {
-    if (!NotificationService.isSupported) return;
+    if (!NotificationService.isSupported) return _checkPromises();
     try {
       final NotificationService notifications = NotificationService.instance;
       notifications.onResponse = _router.handle;
@@ -84,10 +85,9 @@ class _MyAppState extends State<MyApp> {
     }
   }
 
-  /// Marks promises kept/broken and plans the reminders again. Runs on
-  /// app open and every time you come back to the app.
+  /// Marks promises kept/broken, plans today's automatic reminders and
+  /// the notifications. Runs on app open and every time you come back.
   Future<void> _checkPromises() async {
-    if (!NotificationService.isSupported) return;
     try {
       await runDailyCheck(notify: false);
     } catch (error) {

@@ -4,13 +4,16 @@ import 'package:flutter/foundation.dart';
 
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
+import '../data/auto_reminder_repository.dart';
 import '../data/customer_repository.dart';
 import '../data/data_changes.dart';
 import '../data/promise_repository.dart';
 import '../data/reminder_repository.dart';
+import '../models/app_settings.dart';
 import '../models/customer.dart';
 import '../models/payment_promise.dart';
 import '../models/reminder.dart';
+import '../models/reminder_item.dart';
 import 'notification_service.dart';
 import 'settings_controller.dart';
 
@@ -54,7 +57,14 @@ class ReminderScheduler {
 
       final NotificationService notifications = NotificationService.instance;
       await notifications.cancelAllScheduled();
+      await _scheduleDigest(now);
       for (final Reminder reminder in upcoming) {
+        // Automatic reminders are announced together by the daily digest,
+        // and bulk ones are sent from their own list: no notification
+        // each (that would be a lot of notifications).
+        if (reminder.isAutomatic || reminder.kind == ReminderKind.bulk) {
+          continue;
+        }
         final Customer? customer = await CustomerRepository.instance
             .getCustomer(reminder.customerId);
         if (customer == null) continue;
@@ -84,6 +94,70 @@ class ReminderScheduler {
       debugPrint('Could not plan reminders: $error');
     }
   }
+
+  /// Plans the next daily digest ("Aaj 8 customers ko remind karna hai").
+  /// Today's if its time hasn't come yet, otherwise tomorrow's. Nothing
+  /// is planned when nobody needs a reminder that day.
+  Future<void> _scheduleDigest(DateTime now) async {
+    final AppSettings settings = SettingsController.instance.settings;
+    final int minutes = settings.dailyDigestMinutes;
+    DateTime at = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      minutes ~/ 60,
+      minutes % 60,
+    );
+    int count;
+    int totalPaisa = 0;
+    if (at.isAfter(now)) {
+      // Today's reminders are already planned: count the "Due today" list.
+      final List<ReminderItem> queue = await ReminderRepository.instance
+          .dueQueue(at);
+      final Map<int, int> owed = {
+        for (final item in queue) item.customer.id!: item.customer.balancePaisa,
+      };
+      count = owed.length;
+      for (final int paisa in owed.values) {
+        totalPaisa += paisa;
+      }
+    } else {
+      at = DateTime(at.year, at.month, at.day + 1, at.hour, at.minute);
+      final ({int count, int totalPaisa}) preview = await AutoReminderRepository
+          .instance
+          .previewFor(at);
+      count = preview.count;
+      totalPaisa = preview.totalPaisa;
+    }
+    if (count == 0) return;
+    final ({String title, String body}) text = digestText(
+      count: count,
+      totalPaisa: totalPaisa,
+      showAmounts: !settings.hideAmountsByDefault,
+    );
+    await NotificationService.instance.scheduleDigest(
+      at: at,
+      title: text.title,
+      body: text.body,
+    );
+  }
+}
+
+/// The words of the daily digest. The amount is left out when amounts
+/// are hidden in the app (someone may see your screen).
+@visibleForTesting
+({String title, String body}) digestText({
+  required int count,
+  required int totalPaisa,
+  required bool showAmounts,
+}) {
+  final String who = count == 1 ? '1 customer' : '$count customers';
+  return (
+    title: showAmounts
+        ? 'Aaj $who ko remind karna hai · ${formatMoney(totalPaisa)} expected'
+        : 'Aaj $who ko remind karna hai',
+    body: 'Tap to open the list and send the reminders.',
+  );
 }
 
 /// The words of a reminder notification.

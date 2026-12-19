@@ -1,7 +1,29 @@
 import 'reminder_channel.dart';
 
 /// Why a reminder was made.
-enum ReminderKind { promise, dueDate, overdue, manual, bulk }
+enum ReminderKind {
+  promise,
+  dueDate,
+  overdue,
+  manual,
+  bulk;
+
+  /// The words shown on screen.
+  String get label {
+    switch (this) {
+      case ReminderKind.promise:
+        return 'Promise';
+      case ReminderKind.dueDate:
+        return 'Due date';
+      case ReminderKind.overdue:
+        return 'Overdue';
+      case ReminderKind.manual:
+        return 'Single';
+      case ReminderKind.bulk:
+        return 'Bulk';
+    }
+  }
+}
 
 /// Where a reminder is in its life.
 enum ReminderStatus {
@@ -21,7 +43,25 @@ enum ReminderStatus {
   failed,
 
   /// Not needed any more (e.g. the customer paid).
-  cancelled,
+  cancelled;
+
+  /// The words shown on screen.
+  String get label {
+    switch (this) {
+      case ReminderStatus.scheduled:
+        return 'Planned';
+      case ReminderStatus.due:
+        return 'To send';
+      case ReminderStatus.sent:
+        return 'Sent';
+      case ReminderStatus.skipped:
+        return 'Skipped';
+      case ReminderStatus.failed:
+        return 'Failed';
+      case ReminderStatus.cancelled:
+        return 'Cancelled';
+    }
+  }
 }
 
 /// One reminder message for one customer, planned or already sent.
@@ -52,6 +92,12 @@ class Reminder {
   /// When you actually sent it.
   final DateTime? sentAt;
 
+  /// For automatic reminders only: which rule made it, e.g.
+  /// "overdue:2026-12-10:6" (due date, days overdue). The database lets
+  /// each customer have a rule key only once, so the same reminder is
+  /// never planned twice.
+  final String? ruleKey;
+
   const Reminder({
     this.id,
     required this.customerId,
@@ -64,7 +110,32 @@ class Reminder {
     this.bulkBatchId,
     this.promiseId,
     this.sentAt,
+    this.ruleKey,
   });
+
+  /// Made by the automatic rules (before due, due date, overdue).
+  bool get isAutomatic =>
+      kind == ReminderKind.dueDate || kind == ReminderKind.overdue;
+
+  /// Still waiting to be sent (not sent, skipped, failed or cancelled).
+  bool get isOpen =>
+      status == ReminderStatus.scheduled || status == ReminderStatus.due;
+
+  /// The same reminder, to be sent another way (WhatsApp or SMS).
+  Reminder withChannel(ReminderChannel newChannel) => Reminder(
+    id: id,
+    customerId: customerId,
+    scheduledAt: scheduledAt,
+    channel: newChannel,
+    templateId: templateId,
+    renderedMessage: renderedMessage,
+    kind: kind,
+    status: status,
+    bulkBatchId: bulkBatchId,
+    promiseId: promiseId,
+    sentAt: sentAt,
+    ruleKey: ruleKey,
+  );
 
   Map<String, Object?> toMap() {
     return {
@@ -78,6 +149,7 @@ class Reminder {
       'bulk_batch_id': bulkBatchId,
       'promise_id': promiseId,
       'sent_at': sentAt?.toIso8601String(),
+      'rule_key': ruleKey,
     };
   }
 
@@ -95,6 +167,7 @@ class Reminder {
       bulkBatchId: row['bulk_batch_id'] as int?,
       promiseId: row['promise_id'] as int?,
       sentAt: sent == null ? null : DateTime.parse(sent as String),
+      ruleKey: row['rule_key'] as String?,
     );
   }
 }

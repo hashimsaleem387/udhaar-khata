@@ -9,21 +9,9 @@ import '../core/utils/pakistani_phone.dart';
 ///   https://wa.me/923001234567?text=Assalam%20o%20Alaikum...
 /// WhatsApp opens that customer's chat with the message ready;
 /// the shopkeeper only presses Send. Nothing is sent automatically.
+/// Screens don't call this directly: they use ReminderSender.
 class WhatsAppService {
   WhatsAppService._();
-
-  /// The reminder text for one customer.
-  /// `balanceText` is the amount already written as text, e.g. "Rs 12,400".
-  /// `shopName` comes from Settings (e.g. "Kohasar Mart").
-  /// (The Reminders Center will replace this with editable templates.)
-  static String reminderMessage({
-    required String name,
-    required String balanceText,
-    required String shopName,
-  }) {
-    return 'Assalam o Alaikum $name, your udhaar balance at $shopName '
-        'is $balanceText. Shukriya!';
-  }
 
   /// Builds the wa.me link, or null if the phone number is not valid.
   static Uri? reminderLink({required String phone, required String message}) {

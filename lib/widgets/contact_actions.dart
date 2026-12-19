@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../core/utils/money_format.dart';
+import '../data/template_repository.dart';
+import '../models/app_settings.dart';
 import '../models/customer.dart';
+import '../models/reminder_channel.dart';
+import '../models/reminder_template.dart';
 import '../services/contact_launcher.dart';
+import '../services/reminder_delivery.dart';
+import '../services/reminder_messages.dart';
+import '../services/reminder_rules.dart';
 import '../services/settings_controller.dart';
-import '../services/whatsapp_service.dart';
 
 // Call / WhatsApp / SMS for one customer, with the same checks and
 // messages everywhere (customer screen, swipe in the directory...).
@@ -23,54 +28,53 @@ Future<void> callCustomer(BuildContext context, Customer customer) async {
 }
 
 /// Opens WhatsApp with the reminder already typed in.
-Future<void> sendWhatsAppReminder(
-  BuildContext context,
-  Customer customer,
-) async {
-  final String? message = _reminderOrNull(context, customer);
-  if (message == null) return;
-  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-  final bool opened = await WhatsAppService.openReminder(
-    phone: customer.phone!,
-    message: message,
-  );
-  if (!opened) {
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Could not open WhatsApp. Is it installed?'),
-      ),
-    );
-  }
-}
+Future<void> sendWhatsAppReminder(BuildContext context, Customer customer) =>
+    _sendReminder(context, customer, ReminderChannel.whatsapp);
 
 /// Opens the messaging app with the reminder already typed in.
-Future<void> sendSmsReminder(BuildContext context, Customer customer) async {
-  final String? message = _reminderOrNull(context, customer);
-  if (message == null) return;
-  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-  if (!await ContactLauncher.sms(customer.phone!, message)) {
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Could not open the messaging app.')),
-    );
-  }
-}
+Future<void> sendSmsReminder(BuildContext context, Customer customer) =>
+    _sendReminder(context, customer, ReminderChannel.sms);
 
-/// The reminder text, or null (with a message on screen) when there is
-/// no phone or nothing to remind about.
-String? _reminderOrNull(BuildContext context, Customer customer) {
+/// Writes the reminder from the customer's template (their language;
+/// friendly, or firmer when they are overdue), opens the app, and keeps
+/// it in the reminder history as proof.
+Future<void> _sendReminder(
+  BuildContext context,
+  Customer customer,
+  ReminderChannel channel,
+) async {
   if (customer.phone == null) {
-    _say(context, '${customer.name} has no phone number.');
-    return null;
+    return _say(context, '${customer.name} has no phone number.');
   }
   if (!customer.owesMoney) {
-    _say(context, '${customer.name} has no udhaar to remind about.');
-    return null;
+    return _say(context, '${customer.name} has no udhaar to remind about.');
   }
-  return WhatsAppService.reminderMessage(
-    name: customer.name,
-    balanceText: formatMoney(customer.balancePaisa),
-    shopName: SettingsController.instance.settings.shopName,
-  );
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  try {
+    final AppSettings settings = SettingsController.instance.settings;
+    final DateTime now = DateTime.now();
+    final ReminderTemplate? template = pickTemplate(
+      await TemplateRepository.instance.getTemplates(),
+      customer.messageLanguage,
+      toneForToday(customer, settings, now),
+    );
+    final bool opened = await sendNewMessage(
+      customer: customer,
+      message: customerMessage(customer, settings, template, now),
+      channel: channel,
+      templateId: template?.id,
+    );
+    if (!opened) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not open ${channel.label}.')),
+      );
+    }
+  } catch (error) {
+    debugPrint('Could not send reminder: $error');
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Could not send. Please try again.')),
+    );
+  }
 }
 
 void _say(BuildContext context, String text) {

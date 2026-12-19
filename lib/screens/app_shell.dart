@@ -4,6 +4,7 @@ import '../services/customer_directory.dart';
 import '../widgets/coming_soon.dart';
 import 'customers_directory_screen.dart';
 import 'home_screen.dart';
+import 'reminders_screen.dart';
 import 'settings_screen.dart';
 
 /// The frame around the whole app: the bottom bar with
@@ -54,13 +55,7 @@ class _AppShellState extends State<AppShell> {
           children: [
             HomeScreen(onOpenCustomers: _openCustomers),
             CustomersDirectoryScreen(filterRequest: _filterRequest),
-            const ComingSoon(
-              title: 'Reminders',
-              icon: Icons.notifications_outlined,
-              description:
-                  'Send reminders to many customers at once, set automatic '
-                  'reminder rules, edit message templates and see history.',
-            ),
+            const RemindersScreen(),
             const ComingSoon(
               title: 'Analytics',
               icon: Icons.insights_outlined,

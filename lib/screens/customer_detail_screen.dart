@@ -9,6 +9,7 @@ import '../core/utils/pakistani_phone.dart';
 import '../data/customer_repository.dart';
 import '../data/ledger_repository.dart';
 import '../data/promise_repository.dart';
+import '../data/reminder_repository.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
 import '../models/payment_promise.dart';
@@ -28,11 +29,13 @@ import 'customer_form_screen.dart';
 import 'customer_settings_screen.dart';
 import 'entry_form_screen.dart';
 import 'promise_form_screen.dart';
+import 'reminder_history_screen.dart';
 
 /// One customer's khata (ledger):
 /// - header: name, phone, status, balance behind the eye, how long the
-///   oldest udhaar has been waiting, and their next promise
-/// - action row: Call · WhatsApp · SMS · Settings
+///   oldest udhaar has been waiting, their next promise, and when they
+///   were last reminded
+/// - action row: Call · WhatsApp · SMS · Reminders · Settings
 /// - timeline: entries grouped by day, newest first, with the balance
 ///   after each one; tap an entry to edit or delete it (with a reason)
 /// - bottom: the two big buttons "Udhaar Diya" and "Payment Mili"
@@ -60,6 +63,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   /// True if their latest promise was broken (purple status).
   bool _brokePromise = false;
 
+  /// When they were last sent a reminder ("Last reminded 3 days ago").
+  DateTime? _lastReminded;
+
   bool _loading = true;
   bool _loadFailed = false;
 
@@ -83,12 +89,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       final PromiseRepository promises = PromiseRepository.instance;
       final PaymentPromise? next = await promises.nextPendingFor(id);
       final Set<int> broken = await promises.customerIdsWithBrokenPromise();
+      final DateTime? lastReminded = await ReminderRepository.instance
+          .lastSentFor(id);
       if (!mounted) return;
       setState(() {
         if (fresh != null) _customer = fresh;
         _timeline = buildTimeline(entries);
         _nextPromise = next;
         _brokePromise = broken.contains(id);
+        _lastReminded = lastReminded;
         _loading = false;
         _loadFailed = false;
       });
@@ -523,6 +532,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ),
       );
     }
+    final DateTime? lastReminded = _lastReminded;
+    if (lastReminded != null) {
+      // Helps avoid reminding the same person too often.
+      facts.add(
+        fact(Icons.notifications_none, [
+          text('Last reminded ${formatRelativeDay(lastReminded, now)}'),
+        ]),
+      );
+    }
     if (_customer.isOverLimit && limit != null) {
       facts.add(
         fact(Icons.warning_amber, [
@@ -572,16 +590,36 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           'Call',
           hasPhone ? () => callCustomer(context, _customer) : null,
         ),
+        // After a reminder, reload so "Last reminded" is up to date.
         action(
           Icons.chat_outlined,
           'WhatsApp',
-          hasPhone ? () => sendWhatsAppReminder(context, _customer) : null,
+          hasPhone
+              ? () async {
+                  await sendWhatsAppReminder(context, _customer);
+                  await _loadData();
+                }
+              : null,
         ),
         action(
           Icons.sms_outlined,
           'SMS',
-          hasPhone ? () => sendSmsReminder(context, _customer) : null,
+          hasPhone
+              ? () async {
+                  await sendSmsReminder(context, _customer);
+                  await _loadData();
+                }
+              : null,
         ),
+        action(Icons.history, 'Reminders', () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (context) => ReminderHistoryScreen(customer: _customer),
+            ),
+          );
+          await _loadData();
+        }),
         action(
           Icons.tune,
           'Settings',

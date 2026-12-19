@@ -7,13 +7,14 @@ import '../core/utils/money_format.dart';
 import '../data/customer_repository.dart';
 import '../models/customer.dart';
 import '../models/message_language.dart';
+import '../models/reminder_channel.dart';
 import '../services/settings_controller.dart';
 
 /// Udhaar rules for ONE customer:
 /// - days to pay (empty = the shop's default)
 /// - a fixed day of the month (for salaried customers)
 /// - a credit limit (empty = no limit)
-/// - reminders on/off and the language of their messages
+/// - reminders on/off, the language of their messages, WhatsApp or SMS
 ///
 /// Due dates are worked out when udhaar is given, so new days apply to
 /// NEW udhaar; old udhaar keeps its due date.
@@ -34,6 +35,7 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
   late final TextEditingController _limit;
   late bool _remindersOn;
   late MessageLanguage _language;
+  late ReminderChannel _channel;
   bool _saving = false;
 
   @override
@@ -49,6 +51,7 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
     );
     _remindersOn = c.remindersEnabled;
     _language = c.messageLanguage;
+    _channel = c.preferredChannel;
   }
 
   @override
@@ -90,6 +93,7 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
           limitRupees == null ? null : rupeesToPaisa(limitRupees),
       remindersEnabled: _remindersOn,
       messageLanguage: _language,
+      preferredChannel: _channel,
     );
     try {
       await CustomerRepository.instance.updateCustomer(updated);
@@ -183,6 +187,18 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
               ],
               onChanged: (language) {
                 if (language != null) setState(() => _language = language);
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<ReminderChannel>(
+              initialValue: _channel,
+              decoration: const InputDecoration(labelText: 'Send reminders by'),
+              items: [
+                for (final ReminderChannel channel in ReminderChannel.values)
+                  DropdownMenuItem(value: channel, child: Text(channel.label)),
+              ],
+              onChanged: (channel) {
+                if (channel != null) setState(() => _channel = channel);
               },
             ),
             const SizedBox(height: AppSpacing.lg),

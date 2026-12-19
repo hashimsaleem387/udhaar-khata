@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/data_changes.dart';
 import '../data/settings_repository.dart';
 import '../models/app_settings.dart';
 
@@ -38,5 +39,7 @@ class SettingsController extends ChangeNotifier {
     await _repository.save(settings);
     _settings = settings;
     notifyListeners();
+    // Reminder rules or the digest time may have changed: plan again.
+    DataChanges.instance.notify();
   }
 }

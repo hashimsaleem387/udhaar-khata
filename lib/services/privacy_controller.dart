@@ -43,6 +43,9 @@ class PrivacyController extends ChangeNotifier {
   /// The id of one customer's amounts.
   static String customerId(int id) => 'customer:$id';
 
+  /// The amounts in the Reminders screens (one eye for all of them).
+  static const String remindersId = 'reminders';
+
   /// Gives the current settings (hide amounts, auto-hide time...).
   final AppSettings Function() readSettings;
 

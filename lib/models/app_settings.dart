@@ -29,8 +29,27 @@ class AppSettings {
   final bool blockScreenshots;
   final bool appLockEnabled;
 
-  /// When the daily "who to remind today" notification comes.
+  /// When the daily "who to remind today" notification comes. Automatic
+  /// reminders are also queued for this time.
   final int dailyDigestMinutes;
+
+  // ---- Automatic reminder rules (Reminders Center) ----
+
+  /// Master switch: false = the app plans no automatic reminders.
+  final bool autoRemindersEnabled;
+
+  /// Remind this many days BEFORE the due date (0 = don't).
+  final int remindBeforeDueDays;
+
+  /// Remind ON the due date.
+  final bool remindOnDueDate;
+
+  /// When overdue, remind again every this many days.
+  final int overdueRepeatDays;
+
+  /// After every new entry, open WhatsApp/SMS with a short receipt
+  /// ("Rs 1,200 udhaar add hua · New balance Rs 5,600").
+  final bool shareReceiptAfterEntry;
 
   const AppSettings({
     this.shopName = 'Kohasar Mart',
@@ -47,6 +66,11 @@ class AppSettings {
     this.blockScreenshots = false,
     this.appLockEnabled = false,
     this.dailyDigestMinutes = 10 * 60,
+    this.autoRemindersEnabled = true,
+    this.remindBeforeDueDays = 1,
+    this.remindOnDueDate = true,
+    this.overdueRepeatDays = 3,
+    this.shareReceiptAfterEntry = false,
   });
 
   /// A copy with some settings changed; the rest stay the same.
@@ -65,6 +89,11 @@ class AppSettings {
     bool? blockScreenshots,
     bool? appLockEnabled,
     int? dailyDigestMinutes,
+    bool? autoRemindersEnabled,
+    int? remindBeforeDueDays,
+    bool? remindOnDueDate,
+    int? overdueRepeatDays,
+    bool? shareReceiptAfterEntry,
   }) {
     return AppSettings(
       shopName: shopName ?? this.shopName,
@@ -83,6 +112,12 @@ class AppSettings {
       blockScreenshots: blockScreenshots ?? this.blockScreenshots,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       dailyDigestMinutes: dailyDigestMinutes ?? this.dailyDigestMinutes,
+      autoRemindersEnabled: autoRemindersEnabled ?? this.autoRemindersEnabled,
+      remindBeforeDueDays: remindBeforeDueDays ?? this.remindBeforeDueDays,
+      remindOnDueDate: remindOnDueDate ?? this.remindOnDueDate,
+      overdueRepeatDays: overdueRepeatDays ?? this.overdueRepeatDays,
+      shareReceiptAfterEntry:
+          shareReceiptAfterEntry ?? this.shareReceiptAfterEntry,
     );
   }
 
@@ -103,6 +138,11 @@ class AppSettings {
       'blockScreenshots': '$blockScreenshots',
       'appLockEnabled': '$appLockEnabled',
       'dailyDigestMinutes': '$dailyDigestMinutes',
+      'autoRemindersEnabled': '$autoRemindersEnabled',
+      'remindBeforeDueDays': '$remindBeforeDueDays',
+      'remindOnDueDate': '$remindOnDueDate',
+      'overdueRepeatDays': '$overdueRepeatDays',
+      'shareReceiptAfterEntry': '$shareReceiptAfterEntry',
     };
   }
 
@@ -151,6 +191,20 @@ class AppSettings {
       blockScreenshots: readBool('blockScreenshots', d.blockScreenshots),
       appLockEnabled: readBool('appLockEnabled', d.appLockEnabled),
       dailyDigestMinutes: readInt('dailyDigestMinutes', d.dailyDigestMinutes),
+      autoRemindersEnabled: readBool(
+        'autoRemindersEnabled',
+        d.autoRemindersEnabled,
+      ),
+      remindBeforeDueDays: readInt(
+        'remindBeforeDueDays',
+        d.remindBeforeDueDays,
+      ),
+      remindOnDueDate: readBool('remindOnDueDate', d.remindOnDueDate),
+      overdueRepeatDays: readInt('overdueRepeatDays', d.overdueRepeatDays),
+      shareReceiptAfterEntry: readBool(
+        'shareReceiptAfterEntry',
+        d.shareReceiptAfterEntry,
+      ),
     );
   }
 }

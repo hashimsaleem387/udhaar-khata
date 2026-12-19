@@ -15,10 +15,12 @@ import 'default_templates.dart';
 //   2  ledger in paisa, soft delete, promises, reminders, templates,
 //      activity log, settings, and cached balances on customers
 //   3  customers.open_credits: cached unpaid udhaar with due dates
+//   4  reminders.promise_id
+//   5  reminders.rule_key (an automatic reminder is never made twice)
 
 /// The newest version. Raise it (and add a step in `upgradeSchema`)
 /// whenever the tables change.
-const int schemaVersion = 4;
+const int schemaVersion = 5;
 
 /// The customer columns added in version 2. Used both to make a new
 /// table and to add the columns to an old one, so they always match.
@@ -59,6 +61,7 @@ Future<void> createSchema(Database db, int version) async {
   ''');
   await _createV2Tables(db);
   await _upgradeV3ToV4(db);
+  await _upgradeV4ToV5(db);
 }
 
 /// Upgrades an older database step by step, e.g. 1 -> 2 -> 3.
@@ -68,6 +71,7 @@ Future<void> upgradeSchema(Database db, int oldVersion, int newVersion) async {
   if (oldVersion < 2) await _upgradeV1ToV2(db);
   if (oldVersion < 3) await _upgradeV2ToV3(db);
   if (oldVersion < 4) await _upgradeV3ToV4(db);
+  if (oldVersion < 5) await _upgradeV4ToV5(db);
 
   // Fill in the cached numbers with the newest rules, then note the
   // upgrade in the activity log.
@@ -94,6 +98,18 @@ Future<void> _upgradeV3ToV4(Database db) async {
   );
   await db.execute(
     'CREATE INDEX idx_reminders_promise ON reminders(promise_id)',
+  );
+}
+
+/// Version 5: automatic reminders remember which rule made them. The
+/// UNIQUE index means a customer can't get the same rule's reminder twice
+/// (e.g. "6 days overdue" planned again every time the app opens).
+/// Rows without a rule key (promise, single, bulk) are not affected.
+Future<void> _upgradeV4ToV5(Database db) async {
+  await db.execute('ALTER TABLE reminders ADD COLUMN rule_key TEXT');
+  await db.execute(
+    'CREATE UNIQUE INDEX idx_reminders_rule '
+    'ON reminders(customer_id, rule_key) WHERE rule_key IS NOT NULL',
   );
 }
 

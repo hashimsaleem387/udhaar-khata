@@ -10,11 +10,11 @@ import '../models/payment_promise.dart';
 import '../models/reminder.dart';
 import '../models/reminder_channel.dart';
 import '../screens/customer_detail_screen.dart';
+import '../screens/due_today_screen.dart';
 import '../screens/entry_form_screen.dart';
 import '../widgets/app_lock_gate.dart';
-import 'contact_launcher.dart';
 import 'notification_service.dart';
-import 'whatsapp_service.dart';
+import 'reminder_delivery.dart';
 
 /// What happens when you tap a notification or one of its buttons:
 /// - "Send WhatsApp" / "Send SMS": opens that app with the message
@@ -34,6 +34,10 @@ class NotificationRouter {
     try {
       await AppLockGate.waitUntilUnlocked();
       final String payload = response.payload ?? '';
+      if (payload == NotificationService.digestPayload) {
+        await _openDueToday();
+        return;
+      }
       final int? id = int.tryParse(payload.split(':').last);
       if (id == null) return;
 
@@ -79,22 +83,21 @@ class NotificationRouter {
     Customer customer,
     ReminderChannel channel,
   ) async {
-    final String? phone = customer.phone;
-    if (phone == null) {
+    if (customer.phone == null) {
       _say('${customer.name} has no phone number.');
       return;
     }
-    final bool opened = channel == ReminderChannel.whatsapp
-        ? await WhatsAppService.openReminder(
-            phone: phone,
-            message: reminder.renderedMessage,
-          )
-        : await ContactLauncher.sms(phone, reminder.renderedMessage);
-    if (opened) {
-      await ReminderRepository.instance.markSent(reminder, channel);
-    } else {
+    // Opens the app through ReminderSender and keeps proof if it opened.
+    if (!await sendSavedReminder(reminder, customer, channel: channel)) {
       _say('Could not open ${channel.label}.');
     }
+  }
+
+  /// The daily digest: open the "Due today" list.
+  Future<void> _openDueToday() async {
+    await navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(builder: (context) => const DueTodayScreen()),
+    );
   }
 
   Future<void> _markPaid(Reminder reminder, Customer customer) async {

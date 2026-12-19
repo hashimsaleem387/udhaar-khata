@@ -14,6 +14,13 @@ void main() {
     expect(s.hideAmountsByDefault, isTrue);
     expect(s.autoHideSeconds, 10);
     expect(s.appLockEnabled, isFalse);
+    // Reminder rules: 1 day before, on the day, every 3 days overdue.
+    expect(s.autoRemindersEnabled, isTrue);
+    expect(s.remindBeforeDueDays, 1);
+    expect(s.remindOnDueDate, isTrue);
+    expect(s.overdueRepeatDays, 3);
+    expect(s.maxRemindersPerCustomerPerWeek, 2);
+    expect(s.shareReceiptAfterEntry, isFalse);
   });
 
   test('toMap and fromMap keep every setting', () {
@@ -22,6 +29,11 @@ void main() {
       graceDays: 3,
       blockScreenshots: true,
       dailyDigestMinutes: 8 * 60 + 30,
+      autoRemindersEnabled: false,
+      remindBeforeDueDays: 2,
+      remindOnDueDate: false,
+      overdueRepeatDays: 5,
+      shareReceiptAfterEntry: true,
     );
     final AppSettings back = AppSettings.fromMap(s.toMap());
     expect(back.toMap(), s.toMap());

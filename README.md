@@ -8,7 +8,7 @@ All data is saved on the phone itself: no internet or account needed.
 ## Features
 
 **Navigation**
-- Bottom bar: Home · Customers · Reminders · Analytics · Settings (Reminders and Analytics are coming next)
+- Bottom bar: Home · Customers · Reminders · Analytics · Settings (Analytics is coming next)
 
 **Customers Directory**
 - Search by name (Urdu too) or phone in any style (`0300`, `92300`), filter chips (All, Has dues, Overdue, Promise today, Broken promise, Cleared, High risk, Archived) and 4 sort orders
@@ -18,14 +18,15 @@ All data is saved on the phone itself: no internet or account needed.
 
 **Customers**
 - Add, edit and archive customers (name required, phone optional)
-- Per-customer settings: days to pay, monthly pay day, credit limit, reminders on/off, message language
+- Per-customer settings: days to pay, monthly pay day, credit limit, reminders on/off, message language, WhatsApp or SMS
+- Change days to pay, monthly day or reminders for many customers at once (Reminders → Due settings for many)
 - Pakistani mobile numbers checked, saved as `+923001234567` and shown as `0300-1234567`
 - Warning when a customer with the same name or phone number already exists
 - Archiving a customer asks first, hides them and keeps their whole khata
 
 **Udhaar and payments**
 - Two big buttons on each khata: **Udhaar Diya** and **Payment Mili** (amount, date and an optional note)
-- Customer screen header: status, balance, "Due since N days", next promise, over-limit warning, and Call · WhatsApp · SMS · Settings
+- Customer screen header: status, balance, "Due since N days", next promise, "Last reminded", over-limit warning, and Call · WhatsApp · SMS · Reminders · Settings
 - Timeline grouped by day with the balance after every entry; tap an entry to edit it (reason required) or delete it (with Undo)
 - Deleted entries are only hidden, and every change is written to an activity log as proof
 - Each udhaar gets a due date (customer setting or the shop default of 7 days)
@@ -44,10 +45,22 @@ All data is saved on the phone itself: no internet or account needed.
 - Search customers by name while typing
 - Sort by highest balance (default) or by name A to Z
 
-**WhatsApp reminder**
-- One tap opens WhatsApp with the message ready:
-  *"Assalam o Alaikum Zahid Khan, your udhaar balance at Kohasar Mart is Rs 12,400. Shukriya!"*
-- Hidden for customers without a phone number
+**Promises ("Customer kab dega?")**
+- Quick chips (Aaj shaam, Kal, 3 din, 1 hafta, Mahine ke aakhir) or any date and time
+- A notification at that time with Send WhatsApp · Send SMS · Mark paid · Snooze 1 day
+- Promises become kept / partly kept / broken by themselves (on payment, on app open, and daily in the background)
+- A warning before giving more udhaar to someone who broke promises or is over their limit (Save anyway / Cancel)
+
+**Reminders Center** (Reminders tab)
+- The app never sends anything by itself: every reminder opens WhatsApp or SMS with the message ready, and you press Send
+- Automatic rules: 1 day before the due date, on the due date, then every 3 days when overdue, getting firmer (friendly → firm → final). Respects quiet hours (21:00–09:00), at most 2 reminders per customer a week, and each customer's on/off
+- **Due today** list, plus a daily notification at 10:00: *"Aaj 8 customers ko remind karna hai · Rs 34,500 expected"*
+- **Bulk reminders**: pick a list (all with dues, overdue, by age, above an amount, broken promise, high risk), untick anyone, check each message, then send one by one; coming back from WhatsApp moves to the next person. Paused runs can be resumed from History
+- **New reminder**: write to one customer, send now or plan a time
+- **Templates**: edit the messages (Roman Urdu, English, Urdu) with `{name} {amount} {due_date} {days_overdue} {shop_name} {shop_phone} {payment_info} {last_payment_date}` and a live preview
+- **History**: every reminder with date, channel, message and status, per customer too
+- Optional receipt after each entry: *"Rs 1,200 udhaar add hua · New balance Rs 5,600"*
+- All sending goes through one `ReminderSender` interface, so automatic WhatsApp/SMS can be added later without changing the screens
 
 **Polish**
 - Amounts shown as `Rs 12,400`, dates as `17 Dec 2026`
@@ -85,7 +98,10 @@ upgrading `sqflite_common_ffi_web`.
 | `path` | Builds the database file path |
 | `intl` | Number formatting (`Rs 12,400`) |
 | `local_auth` | Fingerprint / phone PIN for app lock and showing amounts |
-| `url_launcher` | Opens WhatsApp for reminders |
+| `url_launcher` | Opens WhatsApp / SMS / the dialer with everything filled in |
+| `flutter_local_notifications` | Promise reminders and the daily list, on this phone |
+| `timezone`, `flutter_timezone` | Reminders at the right local time (Asia/Karachi) |
+| `workmanager` | The daily background check (promises, today's reminders) |
 | `google_fonts` | Inter font |
 | `sqflite_common_ffi` (tests only) | Real SQLite in tests, to check database upgrades |
 
@@ -98,13 +114,14 @@ lib/
   core/utils/            Phone, date, money, search helpers
   models/                Customer, LedgerEntry, PaymentPromise, Reminder, ...
   data/                  Database, tables + upgrades, repositories
-  services/              Business logic: balance/FIFO, due dates, WhatsApp
-  screens/               Home, customer detail, customer form, entry form
+  services/              Business logic: balance/FIFO, due dates, promises,
+                         reminder rules, templates, ReminderSender
+  screens/               Home, customers, khata, forms, Reminders Center
   widgets/               Reusable pieces (tiles, cards, dialogs, empty states)
 test/                    Unit, widget and database tests
 ```
 
-### Database (version 3)
+### Database (version 5)
 
 All money is stored as **integer paisa** (Rs 1 = 100).
 
@@ -113,6 +130,8 @@ All money is stored as **integer paisa** (Rs 1 = 100).
 - `ledger_entries`: creditGiven / paymentReceived / writeOff / adjustment,
   amount in paisa, due date, soft delete, edit reason
 - `payment_promises`, `reminders`, `reminder_batches`, `reminder_templates`
+  (an automatic reminder has a `rule_key`, unique per customer, so it is
+  never planned twice)
 - `activity_log`: append-only proof of every change
 - `app_settings`: key → value
 

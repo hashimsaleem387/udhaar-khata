@@ -176,6 +176,42 @@ class NotificationService {
     );
   }
 
+  /// The daily digest has one fixed id (reminder ids are much smaller),
+  /// so planning it again replaces the old one.
+  static const int digestId = 2000000000;
+
+  /// Tapping the digest opens the "Due today" list.
+  static const String digestPayload = 'digest';
+
+  /// Plans the daily "who to remind today" notification.
+  Future<void> scheduleDigest({
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async {
+    if (!isSupported) return;
+    await init();
+    final bool exact = await exactAlarmsAllowed();
+    await _plugin.zonedSchedule(
+      id: digestId,
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'daily_digest',
+          'Daily reminder list',
+          channelDescription: 'Once a day: how many customers to remind today.',
+          visibility: NotificationVisibility.private,
+        ),
+      ),
+      androidScheduleMode: exact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
+      title: title,
+      body: body,
+      payload: digestPayload,
+    );
+  }
+
   /// Removes every planned (not yet shown) notification.
   Future<void> cancelAllScheduled() async {
     if (!isSupported) return;

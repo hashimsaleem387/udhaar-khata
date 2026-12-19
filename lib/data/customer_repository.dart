@@ -4,6 +4,7 @@ import '../models/activity_log_entry.dart';
 import '../models/customer.dart';
 import 'activity_log_repository.dart';
 import 'app_database.dart';
+import 'auto_reminder_repository.dart';
 import 'data_changes.dart';
 
 /// Saves, loads, archives and deletes customers.
@@ -83,6 +84,47 @@ class CustomerRepository {
         oldValue: old,
         newValue: customer.toMap(),
       );
+      // Reminders turned off: unsent automatic ones are cancelled.
+      await AutoReminderRepository.cancelUnneeded(txn, customerId: customer.id);
+    });
+    DataChanges.instance.notify();
+  }
+
+  /// Changes the due-date and reminder settings of many customers at
+  /// once (Reminders → Due settings for many). Only the settings passed
+  /// change; `() => null` clears one (back to the shop default).
+  /// Each customer's change goes in the activity log.
+  Future<void> updateManyDueSettings(
+    List<int> ids, {
+    int? Function()? defaultDueDays,
+    int? Function()? fixedMonthlyDueDay,
+    bool? remindersEnabled,
+  }) async {
+    final Database db = await _db.database;
+    await db.transaction((txn) async {
+      for (final int id in ids) {
+        final Map<String, Object?>? old = await _row(txn, id);
+        if (old == null) continue;
+        final Customer updated = Customer.fromMap(old).copyWith(
+          defaultDueDays: defaultDueDays,
+          fixedMonthlyDueDay: fixedMonthlyDueDay,
+          remindersEnabled: remindersEnabled,
+        );
+        await txn.update(
+          'customers',
+          updated.toMap(),
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        await ActivityLogRepository.write(
+          txn,
+          action: ActivityAction.customerUpdate,
+          customerId: id,
+          oldValue: old,
+          newValue: updated.toMap(),
+        );
+        await AutoReminderRepository.cancelUnneeded(txn, customerId: id);
+      }
     });
     DataChanges.instance.notify();
   }
@@ -110,6 +152,7 @@ class CustomerRepository {
             : ActivityAction.customerUnarchive,
         customerId: id,
       );
+      await AutoReminderRepository.cancelUnneeded(txn, customerId: id);
     });
     DataChanges.instance.notify();
   }

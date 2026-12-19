@@ -24,6 +24,19 @@ String renderTemplate(String body, Map<String, String> values) {
   return text.replaceAll(RegExp(r' {2,}'), ' ').trim();
 }
 
+/// Every placeholder a template can use, with a short explanation
+/// (shown in the template editor).
+const Map<String, String> templatePlaceholders = {
+  'name': 'Customer name',
+  'amount': 'Balance, e.g. 12,400 (write "Rs {amount}")',
+  'due_date': 'Due date',
+  'days_overdue': 'Days past the due date',
+  'shop_name': 'Your shop name',
+  'shop_phone': 'Your shop phone',
+  'payment_info': 'Your Easypaisa/JazzCash details',
+  'last_payment_date': 'When they last paid',
+};
+
 /// The values for the standard placeholders.
 Map<String, String> reminderValues({
   required String name,
@@ -33,6 +46,7 @@ Map<String, String> reminderValues({
   required int amountPaisa,
   DateTime? dueDate,
   int daysOverdue = 0,
+  DateTime? lastPaymentDate,
 }) {
   return {
     'name': name,
@@ -42,5 +56,8 @@ Map<String, String> reminderValues({
     'amount': formatAmountNumber(amountPaisa),
     'due_date': dueDate == null ? '' : formatDate(dueDate),
     'days_overdue': '$daysOverdue',
+    'last_payment_date': lastPaymentDate == null
+        ? ''
+        : formatDate(lastPaymentDate),
   };
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../data/auto_reminder_repository.dart';
 import '../data/customer_repository.dart';
 import '../data/promise_repository.dart';
 import '../models/customer.dart';
@@ -12,6 +13,7 @@ import 'reminder_scheduler.dart';
 // WorkManager decides the exact moment, to save battery):
 // - check every pending promise (kept? broken?)
 // - tell you about promises that were broken
+// - plan today's automatic reminders
 // - plan the upcoming reminder notifications again
 
 /// The unique name of the daily job.
@@ -42,6 +44,9 @@ void backgroundDispatcher() {
 Future<List<PaymentPromise>> runDailyCheck({bool notify = true}) async {
   final List<PaymentPromise> changed = await PromiseRepository.instance
       .evaluateAll();
+  // Today's automatic reminders (before due, due date, overdue) go in
+  // the "Due today" list; the daily digest tells you about them.
+  await AutoReminderRepository.instance.planToday();
   if (notify) {
     for (final PaymentPromise promise in changed) {
       if (promise.status != PromiseStatus.broken) continue;

@@ -6,12 +6,17 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
+import '../data/customer_repository.dart';
 import '../data/ledger_repository.dart';
 import '../data/promise_repository.dart';
+import '../models/app_settings.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
 import '../models/promise_draft.dart';
 import '../services/credit_warning.dart';
+import '../services/receipt.dart';
+import '../services/reminder_sender.dart';
+import '../services/settings_controller.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/promise_picker.dart';
 import '../widgets/reason_dialog.dart';
@@ -202,6 +207,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
           reason: reason!,
         );
       }
+      if (old == null) await _sendReceipt(amountPaisa);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -220,6 +226,33 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not save. Please try again.')),
       );
+    }
+  }
+
+  /// When "Send a receipt after every entry" is on: opens WhatsApp/SMS
+  /// with "Rs 1,200 udhaar add hua · New balance Rs 5,600", so the
+  /// customer has proof. The entry is already saved, so a problem here
+  /// is only logged.
+  Future<void> _sendReceipt(int amountPaisa) async {
+    final AppSettings settings = SettingsController.instance.settings;
+    final String? phone = widget.customer.phone;
+    if (!settings.shareReceiptAfterEntry || phone == null) return;
+    try {
+      final Customer? fresh = await CustomerRepository.instance.getCustomer(
+        widget.customer.id!,
+      );
+      if (fresh == null) return;
+      await ReminderSender.forChannel(fresh.preferredChannel).send(
+        phone: phone,
+        message: receiptMessage(
+          type: widget.type,
+          amountPaisa: amountPaisa,
+          newBalancePaisa: fresh.balancePaisa,
+          shopName: settings.shopName,
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not send the receipt: $error');
     }
   }
 

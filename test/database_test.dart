@@ -252,6 +252,51 @@ void main() {
     await upgraded.close();
   });
 
+  test('upgrade from version 4 adds rule keys, one per rule', () async {
+    // A version 4 database (Phase 5) with one planned reminder.
+    final AppDatabase current = openAppDb('v4.db');
+    final int id = await CustomerRepository(
+      current,
+    ).insertCustomer(Customer(name: 'Bilal', createdAt: DateTime(2026, 12, 1)));
+    final Database raw = await current.database;
+    await _removeVersion5(raw);
+    await raw.insert('reminders', {
+      'customer_id': id,
+      'scheduled_at': DateTime(2026, 12, 20).toIso8601String(),
+      'channel': 'whatsapp',
+      'rendered_message': 'Hello',
+      'kind': 'manual',
+      'status': 'scheduled',
+    });
+    await raw.setVersion(4);
+    await current.close();
+
+    // Opening it again runs 4 -> 5: the reminder is kept, without a key.
+    final AppDatabase upgraded = openAppDb('v4.db');
+    final Database db = await upgraded.database;
+    expect(await db.getVersion(), schemaVersion);
+    final List<Map<String, Object?>> rows = await db.query('reminders');
+    expect(rows.single['rendered_message'], 'Hello');
+    expect(rows.single['rule_key'], isNull);
+
+    // The same rule key twice for one customer is refused.
+    Map<String, Object?> auto(String key) => {
+      'customer_id': id,
+      'scheduled_at': DateTime(2026, 12, 21).toIso8601String(),
+      'channel': 'whatsapp',
+      'rendered_message': 'Auto',
+      'kind': 'overdue',
+      'status': 'scheduled',
+      'rule_key': key,
+    };
+    await db.insert('reminders', auto('overdue:2026-12-10:3'));
+    await expectLater(
+      db.insert('reminders', auto('overdue:2026-12-10:3')),
+      throwsA(isA<DatabaseException>()),
+    );
+    await upgraded.close();
+  });
+
   group('repositories on a new database', () {
     late AppDatabase appDb;
     late CustomerRepository customers;
@@ -500,8 +545,16 @@ void main() {
 }
 
 /// Turns a current database back into version 3: removes what
-/// version 4 added (the reminders' promise_id column and its index).
+/// versions 5 and 4 added.
 Future<void> _removeVersion4(Database db) async {
+  await _removeVersion5(db);
   await db.execute('DROP INDEX idx_reminders_promise');
   await db.execute('ALTER TABLE reminders DROP COLUMN promise_id');
+}
+
+/// Turns a current database back into version 4: removes the reminders'
+/// rule_key column and its index (added in version 5).
+Future<void> _removeVersion5(Database db) async {
+  await db.execute('DROP INDEX idx_reminders_rule');
+  await db.execute('ALTER TABLE reminders DROP COLUMN rule_key');
 }
