@@ -6,16 +6,21 @@ import '../core/utils/customer_search.dart';
 import '../data/customer_repository.dart';
 import '../data/data_changes.dart';
 import '../data/promise_repository.dart';
+import '../models/app_settings.dart';
 import '../models/customer.dart';
+import '../services/backup_format.dart';
 import '../services/customer_directory.dart';
 import '../services/customer_status.dart';
 import '../services/privacy_controller.dart';
 import '../services/settings_controller.dart';
+import '../widgets/backup_reminder_card.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/customers_on_udhaar_card.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/quick_add_sheet.dart';
 import '../widgets/search_field.dart';
 import '../widgets/total_outstanding_card.dart';
+import 'backup_screen.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
 
@@ -113,6 +118,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Opens the empty form. If a customer was saved, reload the list.
+  /// "Later" on the backup note: hidden until the app is opened again.
+  bool _backupLater = false;
+
+  /// Show the "Back up your khata" note? (Old or no backup, and there
+  /// are customers to lose.)
+  bool get _showBackupReminder {
+    if (_backupLater) return false;
+    final AppSettings s = SettingsController.instance.settings;
+    return backupReminderDue(
+      reminderDays: s.backupReminderDays,
+      lastBackupAt: s.lastBackupAt,
+      hasData: _customers.isNotEmpty,
+      now: DateTime.now(),
+    );
+  }
+
+  void _openBackup() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (context) => const BackupScreen()),
+    );
+  }
+
   Future<void> _openAddCustomer() async {
     final bool? saved = await Navigator.push<bool>(
       context,
@@ -167,6 +195,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             sliver: SliverList.list(
               children: [
+                if (_showBackupReminder) ...[
+                  BackupReminderCard(
+                    lastBackupAt:
+                        SettingsController.instance.settings.lastBackupAt,
+                    onBackUp: _openBackup,
+                    onLater: () => setState(() => _backupLater = true),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 TotalOutstandingCard(
                   totalPaisa: summary.totalOutstandingPaisa,
                   overduePaisa: summary.overduePaisa,
@@ -194,13 +231,23 @@ class _HomeScreenState extends State<HomeScreen> {
           ..._buildListSlivers(now, graceDays),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        // Two "+" buttons (Home and Customers): give each its own tag.
-        heroTag: 'home_add',
-        onPressed: _openAddCustomer,
-        icon: const Icon(Icons.person_add),
-        label: const Text('Add customer'),
-      ),
+      // No customers yet: "Add customer". Otherwise "Quick add" (pick a
+      // customer → amount → Udhaar / Payment); new customers are added
+      // from the Customers tab.
+      floatingActionButton: _customers.isEmpty
+          ? FloatingActionButton.extended(
+              // Two "+" buttons (Home and Customers): give each its own tag.
+              heroTag: 'home_add',
+              onPressed: _openAddCustomer,
+              icon: const Icon(Icons.person_add),
+              label: const Text('Add customer'),
+            )
+          : FloatingActionButton.extended(
+              heroTag: 'home_add',
+              onPressed: () => showQuickAdd(context),
+              icon: const Icon(Icons.bolt),
+              label: const Text('Quick add'),
+            ),
     );
   }
 

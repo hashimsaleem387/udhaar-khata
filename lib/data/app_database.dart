@@ -79,6 +79,22 @@ class AppDatabase {
     );
   }
 
+  /// The copy kept just before a restore replaces everything.
+  static const String beforeRestoreFileName = 'udhaar_khata_before_restore.db';
+
+  /// Copies the whole database file to `name` (next to it). Used before
+  /// a restore, so the old data can still be recovered if needed.
+  Future<void> saveCopyAs(String name) async {
+    final DatabaseFactory factory = _databaseFactory;
+    final String? testPath = pathOverride;
+    final String path = testPath ?? await _filePath(fileName);
+    final String target = testPath == null
+        ? await _filePath(name)
+        : join(dirname(testPath), name);
+    final Uint8List bytes = await factory.readDatabaseBytes(path);
+    await factory.writeDatabaseBytes(target, bytes);
+  }
+
   /// If the saved database is older than this app version, copies it to
   /// a backup file BEFORE the upgrade runs.
   Future<void> _backupIfUpgrading(DatabaseFactory factory, String path) async {

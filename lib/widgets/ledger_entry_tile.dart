@@ -35,8 +35,13 @@ class LedgerEntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Red when it adds to what they owe, green when it takes away.
+    // A write-off (bad debt) is grey: no money really came in.
     final bool increases = entry.increasesDue;
-    final Color color = increases ? AppColors.gave : AppColors.got;
+    final Color color = entry.type == EntryType.writeOff
+        ? AppColors.textSecondary
+        : increases
+        ? AppColors.gave
+        : AppColors.got;
     final String? note = entry.note;
 
     // Time (if known), "edited" if it was changed, and the due date.

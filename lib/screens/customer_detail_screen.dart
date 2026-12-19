@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
@@ -14,6 +15,7 @@ import '../models/customer.dart';
 import '../models/ledger_entry.dart';
 import '../models/payment_promise.dart';
 import '../services/analytics_loader.dart';
+import '../services/bad_debt.dart';
 import '../services/customer_status.dart';
 import '../services/file_share.dart';
 import '../services/ledger_timeline.dart';
@@ -21,6 +23,7 @@ import '../services/pdf_export.dart';
 import '../services/privacy_controller.dart';
 import '../services/scoring_service.dart';
 import '../services/settings_controller.dart';
+import '../widgets/bad_debt_dialog.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/contact_actions.dart';
 import '../widgets/customer_avatar.dart';
@@ -210,6 +213,50 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   }
 
   /// Brings an archived customer back into the lists.
+  /// "Settle as bad debt": writes off the whole balance or part of it,
+  /// with a reason. It is a normal entry, so it can be deleted (Undo).
+  Future<void> _settleBadDebt() async {
+    final BadDebtChoice? choice = await showBadDebtDialog(
+      context,
+      customerName: _customer.name,
+      balancePaisa: _customer.balancePaisa,
+    );
+    if (choice == null) return;
+    try {
+      final LedgerEntry entry = writeOffEntry(
+        customerId: _customer.id!,
+        amountPaisa: choice.amountPaisa,
+        reason: choice.reason,
+        now: DateTime.now(),
+      );
+      final int id = await LedgerRepository.instance.addEntry(entry);
+      HapticFeedback.mediumImpact();
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${formatMoney(choice.amountPaisa)} written off'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              await LedgerRepository.instance.deleteEntry(
+                entry.withId(id),
+                reason: 'Undo bad debt',
+              );
+              await _loadData();
+            },
+          ),
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not write off: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save. Please try again.')),
+      );
+    }
+  }
+
   Future<void> _restore() async {
     await CustomerRepository.instance.unarchiveCustomer(_customer.id!);
     if (!mounted) return;
@@ -375,10 +422,27 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               onPressed: _restore,
             )
           else
-            IconButton(
-              icon: const Icon(Icons.archive_outlined),
-              tooltip: 'Archive',
-              onPressed: _archive,
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (choice) =>
+                  choice == 'badDebt' ? _settleBadDebt() : _archive(),
+              itemBuilder: (context) => [
+                if (_customer.owesMoney)
+                  const PopupMenuItem(
+                    value: 'badDebt',
+                    child: ListTile(
+                      leading: Icon(Icons.money_off_outlined),
+                      title: Text('Settle as bad debt'),
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'archive',
+                  child: ListTile(
+                    leading: Icon(Icons.archive_outlined),
+                    title: Text('Archive'),
+                  ),
+                ),
+              ],
             ),
         ],
       ),

@@ -72,4 +72,5 @@ class ActivityAction {
   static const String promiseCancel = 'promise.cancel';
   static const String promiseResolve = 'promise.resolve';
   static const String reminderSent = 'reminder.sent';
+  static const String backupRestore = 'backup.restore';
 }

@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
+import 'backup_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'reminder_rules_screen.dart';
 import 'shop_details_screen.dart';
 import 'templates_screen.dart';
 
 /// The Settings tab: shop details, due dates and reminder rules, message
-/// templates, and privacy & security. Backup comes in a later update.
+/// templates, privacy & security, and backup & restore.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -55,11 +56,18 @@ class SettingsScreen extends StatelessWidget {
             'Hide amounts, app lock, block screenshots',
             const PrivacySettingsScreen(),
           ),
+          tile(
+            Icons.cloud_upload_outlined,
+            'Backup & restore',
+            'Save all data to a file, or bring it back',
+            const BackupScreen(),
+          ),
           const Divider(),
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Text(
-              'Backup and restore are coming in a later update.',
+              'All your data stays on this phone. Make a backup now and '
+              'then, so a lost or broken phone does not lose your khata.',
               style: AppTextStyles.small,
             ),
           ),

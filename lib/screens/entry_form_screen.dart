@@ -6,20 +6,11 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
-import '../data/customer_repository.dart';
 import '../data/ledger_repository.dart';
-import '../data/promise_repository.dart';
-import '../models/app_settings.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
 import '../models/promise_draft.dart';
-import '../models/scores.dart';
-import '../services/analytics_loader.dart';
-import '../services/credit_warning.dart';
-import '../services/receipt.dart';
-import '../services/reminder_sender.dart';
-import '../services/settings_controller.dart';
-import '../widgets/confirm_dialog.dart';
+import '../widgets/entry_helpers.dart';
 import '../widgets/promise_picker.dart';
 import '../widgets/reason_dialog.dart';
 import '../widgets/reminder_permissions.dart';
@@ -149,7 +140,10 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     final String note = _noteController.text.trim();
 
     // New udhaar for a risky customer: warn first (never block).
-    if (_canPromise && !await _confirmCreditWarning(amountPaisa)) return;
+    if (_canPromise &&
+        !await confirmCreditWarning(context, widget.customer, amountPaisa)) {
+      return;
+    }
     if (!mounted) return;
     // A promise with reminders: make sure notifications can show.
     if (_canPromise && _promise.wantsReminders) {
@@ -209,7 +203,11 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
           reason: reason!,
         );
       }
-      if (old == null) await _sendReceipt(amountPaisa);
+      // A small buzz: saved.
+      HapticFeedback.mediumImpact();
+      if (old == null) {
+        await sendReceiptIfWanted(widget.customer, widget.type, amountPaisa);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -229,60 +227,6 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         const SnackBar(content: Text('Could not save. Please try again.')),
       );
     }
-  }
-
-  /// When "Send a receipt after every entry" is on: opens WhatsApp/SMS
-  /// with "Rs 1,200 udhaar add hua · New balance Rs 5,600", so the
-  /// customer has proof. The entry is already saved, so a problem here
-  /// is only logged.
-  Future<void> _sendReceipt(int amountPaisa) async {
-    final AppSettings settings = SettingsController.instance.settings;
-    final String? phone = widget.customer.phone;
-    if (!settings.shareReceiptAfterEntry || phone == null) return;
-    try {
-      final Customer? fresh = await CustomerRepository.instance.getCustomer(
-        widget.customer.id!,
-      );
-      if (fresh == null) return;
-      await ReminderSender.forChannel(fresh.preferredChannel).send(
-        phone: phone,
-        message: receiptMessage(
-          type: widget.type,
-          amountPaisa: amountPaisa,
-          newBalancePaisa: fresh.balancePaisa,
-          shopName: settings.shopName,
-        ),
-      );
-    } catch (error) {
-      debugPrint('Could not send the receipt: $error');
-    }
-  }
-
-  /// Shows the credit warning (broken promises, over the limit, trust
-  /// tier D or E) if there
-  /// is one. True = go ahead and save.
-  Future<bool> _confirmCreditWarning(int amountPaisa) async {
-    final int broken = await PromiseRepository.instance.countBroken(
-      widget.customer.id!,
-    );
-    // The trust score is extra: if it can't be worked out, it is left out.
-    final TrustScore? trust = (await loadTrustScores())[widget.customer.id];
-    final String? warning = creditWarningFor(
-      widget.customer,
-      newAmountPaisa: amountPaisa,
-      brokenPromises: broken,
-      now: DateTime.now(),
-      trust: trust,
-    );
-    if (warning == null) return true;
-    if (!mounted) return false;
-    return showConfirmDialog(
-      context,
-      title: 'Udhaar dene se pehle',
-      message: warning,
-      confirmText: 'Save anyway',
-      isDanger: true,
-    );
   }
 
   @override

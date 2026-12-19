@@ -55,6 +55,13 @@ class AppSettings {
   /// this many days is "disappearing" (the biggest loss risk).
   final int disappearingAfterDays;
 
+  /// Remind me to make a backup when the last one is this many days old.
+  /// 0 = never remind.
+  final int backupReminderDays;
+
+  /// When a backup file was last made (null = never).
+  final DateTime? lastBackupAt;
+
   const AppSettings({
     this.shopName = 'Kohasar Mart',
     this.shopPhone = '',
@@ -76,6 +83,8 @@ class AppSettings {
     this.overdueRepeatDays = 3,
     this.shareReceiptAfterEntry = false,
     this.disappearingAfterDays = 15,
+    this.backupReminderDays = 7,
+    this.lastBackupAt,
   });
 
   /// A copy with some settings changed; the rest stay the same.
@@ -100,6 +109,8 @@ class AppSettings {
     int? overdueRepeatDays,
     bool? shareReceiptAfterEntry,
     int? disappearingAfterDays,
+    int? backupReminderDays,
+    DateTime? Function()? lastBackupAt,
   }) {
     return AppSettings(
       shopName: shopName ?? this.shopName,
@@ -126,6 +137,8 @@ class AppSettings {
           shareReceiptAfterEntry ?? this.shareReceiptAfterEntry,
       disappearingAfterDays:
           disappearingAfterDays ?? this.disappearingAfterDays,
+      backupReminderDays: backupReminderDays ?? this.backupReminderDays,
+      lastBackupAt: lastBackupAt == null ? this.lastBackupAt : lastBackupAt(),
     );
   }
 
@@ -152,6 +165,9 @@ class AppSettings {
       'overdueRepeatDays': '$overdueRepeatDays',
       'shareReceiptAfterEntry': '$shareReceiptAfterEntry',
       'disappearingAfterDays': '$disappearingAfterDays',
+      'backupReminderDays': '$backupReminderDays',
+      // Empty text = never.
+      'lastBackupAt': lastBackupAt?.toIso8601String() ?? '',
     };
   }
 
@@ -218,6 +234,8 @@ class AppSettings {
         'disappearingAfterDays',
         d.disappearingAfterDays,
       ),
+      backupReminderDays: readInt('backupReminderDays', d.backupReminderDays),
+      lastBackupAt: DateTime.tryParse(saved['lastBackupAt'] ?? ''),
     );
   }
 }

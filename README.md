@@ -26,6 +26,9 @@ All data is saved on the phone itself: no internet or account needed.
 
 **Udhaar and payments**
 - Two big buttons on each khata: **Udhaar Diya** and **Payment Mili** (amount, date and an optional note)
+- **Quick add** (button on Home): pick a customer (most recent first) → tap Rs 100 / 500 / 1,000 or type on the big number pad → Udhaar or Payment. Undo right after
+- Part payments are normal payments; **Settle as bad debt** (⋮ on the khata) writes off the whole balance or part of it with a reason. It stays in the khata (grey) and counts as a loss in Analytics
+- A small vibration when an entry is saved
 - Customer screen header: status, trust badge (tap for the reasons), balance, "Due since N days", next promise, "Last reminded", over-limit warning, and Call · WhatsApp · SMS · Reminders · Settings
 - Timeline grouped by day with the balance after every entry; tap an entry to edit it (reason required) or delete it (with Undo)
 - Deleted entries are only hidden, and every change is written to an activity log as proof
@@ -74,6 +77,11 @@ All data is saved on the phone itself: no internet or account needed.
 - Tier D/E also shows in the warning before giving more udhaar, and counts as "High risk"
 - Export the report as PDF, the summary and customer list as CSV; share a customer's **statement as PDF** from their khata (fingerprint/PIN first if that setting is on). Made on the phone, nothing uploaded
 
+**Backup & restore** (Settings)
+- **Back up now** makes one file with everything (customers, entries, promises, reminders, templates, settings, log) to save to Google Drive or send to yourself
+- **Restore from a file** checks the file first (right app, not from a newer version, no broken links), shows what is in it, then replaces everything. A copy of the old data is kept on the phone, and if anything fails nothing is changed
+- A note on Home when the last backup is older than 7 days (14, 30 or never: your choice)
+
 **Polish**
 - Amounts shown as `Rs 12,400`, dates as `17 Dec 2026`
 - Friendly empty screens and confirm-before-delete everywhere
@@ -117,6 +125,7 @@ upgrading `sqflite_common_ffi_web`.
 | `google_fonts` | Inter font |
 | `pdf` | Makes the statement and report PDFs on the phone |
 | `share_plus` | Shares a PDF or CSV (WhatsApp, Gmail, Drive...) |
+| `file_picker` | Picks a backup file to restore |
 | `sqflite_common_ffi` (tests only) | Real SQLite in tests, to check database upgrades |
 
 ## Project structure

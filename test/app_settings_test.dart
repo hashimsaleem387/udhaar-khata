@@ -22,10 +22,12 @@ void main() {
     expect(s.maxRemindersPerCustomerPerWeek, 2);
     expect(s.shareReceiptAfterEntry, isFalse);
     expect(s.disappearingAfterDays, 15);
+    expect(s.backupReminderDays, 7);
+    expect(s.lastBackupAt, isNull);
   });
 
   test('toMap and fromMap keep every setting', () {
-    const AppSettings s = AppSettings(
+    final AppSettings s = AppSettings(
       shopName: 'Test',
       graceDays: 3,
       blockScreenshots: true,
@@ -36,6 +38,8 @@ void main() {
       overdueRepeatDays: 5,
       shareReceiptAfterEntry: true,
       disappearingAfterDays: 21,
+      backupReminderDays: 14,
+      lastBackupAt: DateTime(2026, 12, 20, 18, 30),
     );
     final AppSettings back = AppSettings.fromMap(s.toMap());
     expect(back.toMap(), s.toMap());

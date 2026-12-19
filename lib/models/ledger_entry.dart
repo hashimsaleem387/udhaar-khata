@@ -141,6 +141,22 @@ class LedgerEntry {
 
   /// A copy with some fields changed (used when editing an entry).
   /// Nullable fields take a small function so they can be set to null.
+  /// The same entry with the id the database gave it (e.g. for Undo
+  /// right after saving).
+  LedgerEntry withId(int newId) => LedgerEntry(
+    id: newId,
+    customerId: customerId,
+    type: type,
+    amountPaisa: amountPaisa,
+    note: note,
+    createdAt: createdAt,
+    dueDate: dueDate,
+    promiseId: promiseId,
+    isDeleted: isDeleted,
+    editedAt: editedAt,
+    editReason: editReason,
+  );
+
   LedgerEntry copyWith({
     EntryType? type,
     int? amountPaisa,
