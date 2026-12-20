@@ -1,0 +1,24 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "kohasar-mart",
+          "appId": "1:755824476346:android:59c4577a978bf463bd8283",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "kohasar-mart",
+          "configurations": {
+            "android": "1:755824476346:android:59c4577a978bf463bd8283"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

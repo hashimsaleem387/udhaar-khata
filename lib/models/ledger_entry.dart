@@ -1,4 +1,5 @@
 import '../core/utils/date_format.dart';
+import 'entry_item.dart';
 
 /// The kinds of entry in the khata.
 ///
@@ -69,6 +70,21 @@ class LedgerEntry {
   final DateTime? editedAt;
   final String? editReason;
 
+  /// The things bought, for an itemized udhaar ("Ghee 2kg  Rs 1,200").
+  /// Empty for a simple "total only" entry.
+  final List<EntryItem> items;
+
+  // ---- Sync details (filled in by the database, never typed) ----
+
+  /// The id shared by both phones. Null until saved.
+  final String? uid;
+
+  /// Who added / last changed it (a Google account id), and when it
+  /// was last changed. Null for entries made before sync existed.
+  final String? createdBy;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+
   const LedgerEntry({
     this.id,
     required this.customerId,
@@ -81,7 +97,15 @@ class LedgerEntry {
     this.isDeleted = false,
     this.editedAt,
     this.editReason,
+    this.items = const [],
+    this.uid,
+    this.createdBy,
+    this.updatedBy,
+    this.updatedAt,
   });
+
+  /// True when the entry has a list of items.
+  bool get isItemized => items.isNotEmpty;
 
   /// How this entry changes the balance, in paisa:
   /// udhaar adds (+500), payments and write-offs take away (-500),
@@ -118,6 +142,7 @@ class LedgerEntry {
       'is_deleted': isDeleted ? 1 : 0,
       'edited_at': editedAt?.toIso8601String(),
       'edit_reason': editReason,
+      'items': EntryItem.encodeList(items),
     };
   }
 
@@ -136,6 +161,11 @@ class LedgerEntry {
       isDeleted: row['is_deleted'] == 1,
       editedAt: parseDateOrNull(row['edited_at']),
       editReason: row['edit_reason'] as String?,
+      items: EntryItem.decodeList(row['items']),
+      uid: row['uid'] as String?,
+      createdBy: row['created_by'] as String?,
+      updatedBy: row['updated_by'] as String?,
+      updatedAt: parseDateOrNull(row['updated_at']),
     );
   }
 
@@ -155,6 +185,11 @@ class LedgerEntry {
     isDeleted: isDeleted,
     editedAt: editedAt,
     editReason: editReason,
+    items: items,
+    uid: uid,
+    createdBy: createdBy,
+    updatedBy: updatedBy,
+    updatedAt: updatedAt,
   );
 
   LedgerEntry copyWith({
@@ -167,6 +202,7 @@ class LedgerEntry {
     bool? isDeleted,
     DateTime? Function()? editedAt,
     String? Function()? editReason,
+    List<EntryItem>? items,
   }) {
     return LedgerEntry(
       id: id,
@@ -180,6 +216,11 @@ class LedgerEntry {
       isDeleted: isDeleted ?? this.isDeleted,
       editedAt: editedAt == null ? this.editedAt : editedAt(),
       editReason: editReason == null ? this.editReason : editReason(),
+      items: items ?? this.items,
+      uid: uid,
+      createdBy: createdBy,
+      updatedBy: updatedBy,
+      updatedAt: updatedAt,
     );
   }
 }

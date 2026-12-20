@@ -16,6 +16,7 @@ import '../services/backup_format.dart';
 import '../services/file_share.dart';
 import '../services/privacy_controller.dart';
 import '../services/settings_controller.dart';
+import '../services/sync/shop_sync.dart';
 import '../widgets/confirm_dialog.dart';
 
 /// Backup and restore.
@@ -78,6 +79,16 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _restore() async {
     if (_busy) return;
+    // In a shared shop, a restore on one phone would fight with the
+    // khata in the cloud (and on the other phone).
+    if (ShopSync.instance.inShop) {
+      _show(
+        'This phone shares its khata with the shop, which is already '
+        'kept safe in the cloud. To restore an old backup, first stop '
+        'syncing in Settings → Shop & sync.',
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       final PlatformFile? file = await FilePicker.pickFile(

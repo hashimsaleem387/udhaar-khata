@@ -6,6 +6,7 @@ import '../core/utils/pakistani_phone.dart';
 import '../models/activity_log_entry.dart';
 import 'customer_cache.dart';
 import 'default_templates.dart';
+import 'sync_tables.dart';
 
 // The database tables, and how to upgrade an old database to the new
 // tables WITHOUT losing anyone's data.
@@ -17,10 +18,12 @@ import 'default_templates.dart';
 //   3  customers.open_credits: cached unpaid udhaar with due dates
 //   4  reminders.promise_id
 //   5  reminders.rule_key (an automatic reminder is never made twice)
+//   6  sync between phones: uids, who/when stamps, entry versions,
+//      outbox and triggers (see sync_tables.dart), entry items
 
 /// The newest version. Raise it (and add a step in `upgradeSchema`)
 /// whenever the tables change.
-const int schemaVersion = 5;
+const int schemaVersion = 6;
 
 /// The customer columns added in version 2. Used both to make a new
 /// table and to add the columns to an old one, so they always match.
@@ -62,6 +65,7 @@ Future<void> createSchema(Database db, int version) async {
   await _createV2Tables(db);
   await _upgradeV3ToV4(db);
   await _upgradeV4ToV5(db);
+  await createSyncTables(db);
 }
 
 /// Upgrades an older database step by step, e.g. 1 -> 2 -> 3.
@@ -72,6 +76,7 @@ Future<void> upgradeSchema(Database db, int oldVersion, int newVersion) async {
   if (oldVersion < 3) await _upgradeV2ToV3(db);
   if (oldVersion < 4) await _upgradeV3ToV4(db);
   if (oldVersion < 5) await _upgradeV4ToV5(db);
+  if (oldVersion < 6) await createSyncTables(db);
 
   // Fill in the cached numbers with the newest rules, then note the
   // upgrade in the activity log.

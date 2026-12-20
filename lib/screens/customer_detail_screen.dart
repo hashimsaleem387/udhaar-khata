@@ -8,6 +8,7 @@ import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../data/customer_repository.dart';
+import '../data/data_changes.dart';
 import '../data/ledger_repository.dart';
 import '../data/promise_repository.dart';
 import '../data/reminder_repository.dart';
@@ -28,6 +29,7 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/contact_actions.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/entry_details_sheet.dart';
 import '../widgets/ledger_entry_tile.dart';
 import '../widgets/masked_amount.dart';
 import '../widgets/reason_dialog.dart';
@@ -93,6 +95,18 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     super.initState();
     _customer = widget.customer;
     _loadData();
+    // Changes from the other phone (or another screen) reload the khata.
+    DataChanges.instance.addListener(_onDataChanged);
+  }
+
+  @override
+  void dispose() {
+    DataChanges.instance.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadData();
   }
 
   /// Reads the customer (for the new balance), entries and promises.
@@ -322,40 +336,20 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
   }
 
-  /// Shows Edit / Delete for one entry.
+  /// Shows one entry: items, who added it, its history, Edit / Delete.
   Future<void> _showEntryActions(LedgerEntry entry) async {
-    final String? choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                '${entry.type.label} · ${formatDate(entry.createdAt)}',
-                style: AppTextStyles.bodyBold,
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit'),
-              onTap: () => Navigator.pop(context, 'edit'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppColors.gave),
-              title: const Text('Delete'),
-              onTap: () => Navigator.pop(context, 'delete'),
-            ),
-          ],
-        ),
-      ),
+    final EntryAction? choice = await showEntryDetails(
+      context,
+      entry: entry,
+      privacyId: _privacyId,
+      canEdit: !_customer.isArchived,
     );
     if (!mounted) return;
-    if (choice == 'edit') {
+    if (choice == EntryAction.edit) {
       await _openAndReload(
         EntryFormScreen(customer: _customer, type: entry.type, entry: entry),
       );
-    } else if (choice == 'delete') {
+    } else if (choice == EntryAction.delete) {
       await _deleteEntry(entry);
     }
   }
@@ -708,6 +702,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ),
       );
     }
+    // Who added this customer (shared shop): "Added by Bhai · 12 Dec".
+    final String addedBy = byWho(_customer.createdBy);
+    if (addedBy.isNotEmpty) {
+      facts.add(
+        fact(Icons.person_outline, [
+          text('Added $addedBy · ${formatDate(_customer.createdAt)}'),
+        ]),
+      );
+    }
     if (_customer.isOverLimit && limit != null) {
       facts.add(
         fact(Icons.warning_amber, [
@@ -831,7 +834,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         sliver: SliverToBoxAdapter(
           child: Text(
-            'History · tap an entry to edit or delete',
+            'History · tap an entry for details',
             style: AppTextStyles.label,
           ),
         ),

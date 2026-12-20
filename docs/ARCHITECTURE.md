@@ -145,14 +145,47 @@ dialogs (confirm, reason, bad debt), the app lock gate, and the analytics
 cards in `widgets/analytics/` (aging, trend, overview, insights, action
 lists, segments).
 
+## Sync between two phones (Firestore)
+
+Both phones keep their own SQLite database, so every screen is fast and
+works offline. Firestore is the shared copy in the middle.
+
+```
+ this phone's SQLite --triggers--> sync_outbox --SyncStore--> entry_versions
+                                                    |
+                                   ShopSync (lib/services/sync)
+                                                    |  push (saved on the phone,
+                                                    v  sent when online)
+            Firestore: shops/{shop}/customers, entryVersions, promises
+                                                    |  listen
+                                                    v
+        the other phone's SQLite (written with sync_control.applying = 1)
+```
+
+- **Triggers** (`data/sync_tables.dart`, database version 6) notice every
+  change from any screen, give new rows a shared `uid`, stamp
+  `created_by` / `updated_by` / `updated_at`, and add a line to
+  `sync_outbox`.
+- **Entries are append-only.** `data/sync_store.dart` turns each change
+  into a new row in `entry_versions` (never edited). A delete is a version
+  with `is_deleted = 1`. If both phones edit the same entry offline, both
+  versions are kept and the later one is what the khata shows. Tap an entry
+  to see its history (`widgets/entry_details_sheet.dart`).
+- **Balances are never synced**: each phone works them out from the entries.
+- **Customers and promises** are plain documents: the newest change wins.
+- **Joining**: Settings → Shop & sync. The first phone creates the shop and
+  uploads its khata; the second phone joins with the 6-letter code.
+- **Security**: `firestore.rules`. Only shop members can read or write,
+  and entry versions can never be changed or deleted.
+
 ## Safety rules built into the code
 - Entries are never really deleted. They are hidden, with a reason, and
   every change is written to the activity log.
 - Balances are always recomputed from the history.
 - A restore checks the file first, keeps a copy of the old database, and
   changes everything in one transaction (all or nothing).
-- No SMS or call-log permissions, no API keys, and no internet server.
-  Messages are only opened for you to send.
+- No SMS or call-log permissions. The only server is Firebase, and only
+  when Shop & sync is turned on. Messages are only opened for you to send.
 
 ## Tests
 `test/` has one file per area (ledger, promises, reminders, scoring,

@@ -6,6 +6,7 @@ import 'backup_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'reminder_rules_screen.dart';
 import 'shop_details_screen.dart';
+import 'shop_sync_screen.dart';
 import 'templates_screen.dart';
 
 /// The Settings tab: shop details, due dates and reminder rules, message
@@ -32,6 +33,12 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
+          tile(
+            Icons.groups_2_outlined,
+            'Shop & sync',
+            'Share this khata with your brother''s phone',
+            const ShopSyncScreen(),
+          ),
           tile(
             Icons.storefront_outlined,
             'Shop details',
@@ -66,8 +73,9 @@ class SettingsScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Text(
-              'All your data stays on this phone. Make a backup now and '
-              'then, so a lost or broken phone does not lose your khata.',
+              'With Shop & sync on, your khata is also kept safe in the '
+              'cloud. Without it, everything stays on this phone: make a '
+              'backup now and then.',
               style: AppTextStyles.small,
             ),
           ),

@@ -70,6 +70,10 @@ class BackupRepository {
       for (final String table in backupTables.reversed) {
         await txn.delete(table);
       }
+      // The old history goes too: the restored entries get a fresh
+      // first version (made by the sync service from the outbox).
+      await txn.delete('entry_versions');
+      await txn.delete('sync_outbox');
       for (final String table in backupTables) {
         final Set<String> columns = await _columnsOf(txn, table);
         for (final Map<String, Object?> row in backup.tables[table]!) {

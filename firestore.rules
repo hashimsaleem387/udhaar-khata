@@ -1,0 +1,77 @@
+rules_version = '2';
+
+// Who may read and write the shared khata.
+//   * Only signed-in people who are MEMBERS of a shop can see its data.
+//   * You become a member by creating the shop, or with its join code.
+//   * Entry versions can only be ADDED: never changed or deleted, so the
+//     history is real proof.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function shopPath(shopId) {
+      return /databases/$(database)/documents/shops/$(shopId);
+    }
+    function isMember(shopId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+    }
+
+    // Each person remembers which shop they are in (to rejoin after
+    // reinstalling the app).
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Join code -> shop. Anyone signed in may look up ONE code they
+    // know, but nobody can list all codes.
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() &&
+        getAfter(shopPath(request.resource.data.shopId)).data.ownerUid == request.auth.uid;
+      allow update, delete: if signedIn() &&
+        get(shopPath(resource.data.shopId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /shops/{shopId} {
+      allow get: if isMember(shopId);
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isMember(shopId) &&
+        request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(shopId);
+        // You can only add YOURSELF: as the owner while creating the
+        // shop, or with the shop's join code.
+        allow create: if signedIn() && request.auth.uid == uid && (
+          getAfter(shopPath(shopId)).data.ownerUid == request.auth.uid ||
+          request.resource.data.joinCode == get(shopPath(shopId)).data.joinCode
+        );
+        allow update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && (request.auth.uid == uid ||
+          get(shopPath(shopId)).data.ownerUid == request.auth.uid);
+      }
+
+      match /customers/{id} {
+        allow read, create, update: if isMember(shopId);
+        allow delete: if false;
+      }
+      match /promises/{id} {
+        allow read, create, update: if isMember(shopId);
+        allow delete: if false;
+      }
+      match /entryVersions/{id} {
+        allow read, create: if isMember(shopId);
+        // Sending the same version again is fine, but its content can
+        // never change.
+        allow update: if isMember(shopId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['server_at']);
+        allow delete: if false;
+      }
+    }
+  }
+}

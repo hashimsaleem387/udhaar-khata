@@ -4,6 +4,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../models/ledger_entry.dart';
+import 'entry_details_sheet.dart';
 import 'masked_amount.dart';
 
 /// One row in a customer's timeline: type, time, note, the amount, and
@@ -49,6 +50,7 @@ class LedgerEntryTile extends StatelessWidget {
     final String details = [
       if (!isUnknownTime(entry.createdAt)) formatTime(entry.createdAt),
       if (entry.editedAt != null) 'edited',
+      if (byWho(entry.createdBy).isNotEmpty) 'added ${byWho(entry.createdBy)}',
       if (due != null) 'due ${formatDate(due)}',
     ].join(' · ');
 

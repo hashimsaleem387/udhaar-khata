@@ -20,6 +20,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/quick_add_sheet.dart';
 import '../widgets/search_field.dart';
 import '../widgets/total_outstanding_card.dart';
+import '../widgets/sync_status_icon.dart';
 import 'backup_screen.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
@@ -178,7 +179,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Udhaar Khata'),
-        actions: [_buildShowAllButton(), _buildSortMenu()],
+        actions: [
+          const SyncStatusIcon(),
+          _buildShowAllButton(),
+          _buildSortMenu(),
+        ],
       ),
       // CustomScrollView = one scrolling area made of pieces ("slivers"):
       // the cards and search box, then the list.

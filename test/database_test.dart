@@ -12,6 +12,7 @@ import 'package:udhaar_khata/data/ledger_repository.dart';
 import 'package:udhaar_khata/data/promise_repository.dart';
 import 'package:udhaar_khata/data/schema.dart';
 import 'package:udhaar_khata/data/settings_repository.dart';
+import 'package:udhaar_khata/data/sync_store.dart';
 import 'package:udhaar_khata/data/template_repository.dart';
 import 'package:udhaar_khata/models/activity_log_entry.dart';
 import 'package:udhaar_khata/models/app_settings.dart';
@@ -249,6 +250,42 @@ void main() {
     final List<Map<String, Object?>> rows = await db.query('reminders');
     expect(rows.single['rendered_message'], 'Hello');
     expect(rows.single['promise_id'], isNull);
+    await upgraded.close();
+  });
+
+  test('upgrade from version 5 gives every row a uid and a first version',
+      () async {
+    final AppDatabase current = openAppDb('v5.db');
+    final int id = await CustomerRepository(
+      current,
+    ).insertCustomer(Customer(name: 'Bilal', createdAt: DateTime(2026, 12, 1)));
+    await LedgerRepository(current).addEntry(
+      LedgerEntry(
+        customerId: id,
+        type: EntryType.creditGiven,
+        amountPaisa: 50000,
+        createdAt: DateTime(2026, 12, 2, 10),
+      ),
+    );
+    final Database raw = await current.database;
+    await _removeVersion6(raw);
+    await raw.setVersion(5);
+    await current.close();
+
+    final AppDatabase upgraded = openAppDb('v5.db');
+    final Database db = await upgraded.database;
+    expect(await db.getVersion(), schemaVersion);
+    final Map<String, Object?> entry = (await db.query('ledger_entries')).single;
+    expect(entry['uid'], isNotNull);
+    expect((await db.query('customers')).single['uid'], isNotNull);
+    expect((await db.query('customers')).single['balance_paisa'], 50000);
+
+    // The first sync run turns the old entry into its first version.
+    await SyncStore(upgraded).drainOutbox(inShop: false);
+    final List<Map<String, Object?>> versions = await db.query(
+      'entry_versions',
+    );
+    expect(versions.single['entry_uid'], entry['uid']);
     await upgraded.close();
   });
 
@@ -555,6 +592,44 @@ Future<void> _removeVersion4(Database db) async {
 /// Turns a current database back into version 4: removes the reminders'
 /// rule_key column and its index (added in version 5).
 Future<void> _removeVersion5(Database db) async {
+  await _removeVersion6(db);
   await db.execute('DROP INDEX idx_reminders_rule');
   await db.execute('ALTER TABLE reminders DROP COLUMN rule_key');
+}
+
+/// Takes a current database back to version 5: no sync tables, triggers
+/// or sync columns.
+Future<void> _removeVersion6(Database db) async {
+  final List<Map<String, Object?>> triggers = await db.rawQuery(
+    "SELECT name FROM sqlite_master WHERE type = 'trigger'",
+  );
+  for (final Map<String, Object?> t in triggers) {
+    await db.execute('DROP TRIGGER ${t['name']}');
+  }
+  for (final String table in [
+    'sync_control',
+    'sync_outbox',
+    'entry_versions',
+    'sync_meta',
+  ]) {
+    await db.execute('DROP TABLE $table');
+  }
+  const Map<String, List<String>> columns = {
+    'customers': ['uid', 'created_by', 'updated_by', 'updated_at'],
+    'ledger_entries': [
+      'uid',
+      'created_by',
+      'updated_by',
+      'updated_at',
+      'version_uid',
+      'items',
+    ],
+    'payment_promises': ['uid', 'updated_by', 'updated_at'],
+  };
+  for (final MapEntry<String, List<String>> table in columns.entries) {
+    await db.execute('DROP INDEX idx_${table.key}_uid');
+    for (final String column in table.value) {
+      await db.execute('ALTER TABLE ${table.key} DROP COLUMN $column');
+    }
+  }
 }

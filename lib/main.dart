@@ -12,6 +12,7 @@ import 'services/privacy_controller.dart';
 import 'services/reminder_scheduler.dart';
 import 'services/screen_security.dart';
 import 'services/settings_controller.dart';
+import 'services/sync/shop_sync.dart';
 import 'widgets/app_lock_gate.dart';
 
 /// Lets code without a screen of its own (a tapped notification) open
@@ -73,8 +74,12 @@ class _MyAppState extends State<MyApp> {
     // Turn the screenshot block on/off now and whenever it changes.
     SettingsController.instance.addListener(_applyScreenSecurity);
     _applyScreenSecurity();
-    // Start reminders after the first frame, so the app opens fast.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startReminders());
+    // Start reminders and sync after the first frame, so the app opens
+    // fast. Sync works offline; it catches up when the internet is back.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startReminders();
+      ShopSync.instance.start();
+    });
   }
 
   @override

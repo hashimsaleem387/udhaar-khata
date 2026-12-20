@@ -77,6 +77,17 @@ class Customer {
   /// The udhaar still unpaid (FIFO), oldest first, with due dates.
   final List<OpenCredit> openCredits;
 
+  // ---- Sync details (filled in by the database) ----
+
+  /// The id shared by both phones. Null until saved.
+  final String? uid;
+
+  /// Who added / last changed this customer (a Google account id), and
+  /// when it was last changed. Null before sync existed.
+  final String? createdBy;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+
   const Customer({
     this.id,
     required this.name,
@@ -98,6 +109,10 @@ class Customer {
     this.lastActivityAt,
     this.lastPaymentAt,
     this.openCredits = const [],
+    this.uid,
+    this.createdBy,
+    this.updatedBy,
+    this.updatedAt,
   });
 
   /// The earliest due date among the unpaid udhaar, or null if none.
@@ -216,6 +231,10 @@ class Customer {
               for (final Object? item in jsonDecode(creditsJson) as List)
                 OpenCredit.fromJson(item as Map<String, dynamic>),
             ],
+      uid: row['uid'] as String?,
+      createdBy: row['created_by'] as String?,
+      updatedBy: row['updated_by'] as String?,
+      updatedAt: parseDateOrNull(row['updated_at']),
     );
   }
 
@@ -266,6 +285,10 @@ class Customer {
       lastActivityAt: lastActivityAt,
       lastPaymentAt: lastPaymentAt,
       openCredits: openCredits,
+      uid: uid,
+      createdBy: createdBy,
+      updatedBy: updatedBy,
+      updatedAt: updatedAt,
     );
   }
 }

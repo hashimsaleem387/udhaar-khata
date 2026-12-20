@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "755824476346",
+    "project_id": "kohasar-mart",
+    "storage_bucket": "kohasar-mart.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:755824476346:android:59c4577a978bf463bd8283",
+        "android_client_info": {
+          "package_name": "com.hashim.udhaar_khata"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABaI_rB3sedtj5nmM43XgHMNXhAoDQxVw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
