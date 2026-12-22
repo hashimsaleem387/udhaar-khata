@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/utils/safe_log.dart';
 import 'package:flutter/services.dart';
 
 import '../core/utils/rupee_input.dart';
@@ -103,8 +105,8 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
         context,
       ).showSnackBar(const SnackBar(content: Text('Settings saved')));
       Navigator.pop(context, true);
-    } catch (error) {
-      debugPrint('Could not save customer settings: $error');
+    } catch (error, stack) {
+      logError('Could not save customer settings', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

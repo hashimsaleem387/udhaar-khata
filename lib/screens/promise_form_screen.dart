@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/utils/rupee_input.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -98,8 +100,8 @@ class _PromiseFormScreenState extends State<PromiseFormScreen> {
         SnackBar(content: Text('Promise saved for ${formatDateTime(at)}')),
       );
       Navigator.pop(context, true);
-    } catch (error) {
-      debugPrint('Could not save promise: $error');
+    } catch (error, stack) {
+      logError('Could not save promise', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
@@ -59,8 +61,8 @@ class _NewReminderScreenState extends State<NewReminderScreen> {
       final List<ReminderTemplate> all = await TemplateRepository.instance
           .getTemplates();
       if (mounted) setState(() => _templates = all);
-    } catch (error) {
-      debugPrint('Could not load templates: $error');
+    } catch (error, stack) {
+      logError('Could not load templates', error, stack);
     }
   }
 
@@ -168,8 +170,8 @@ class _NewReminderScreenState extends State<NewReminderScreen> {
         );
       }
       if (mounted) Navigator.pop(context);
-    } catch (error) {
-      debugPrint('Could not save reminder: $error');
+    } catch (error, stack) {
+      logError('Could not save reminder', error, stack);
       if (!mounted) return;
       setState(() => _busy = false);
       messenger.showSnackBar(

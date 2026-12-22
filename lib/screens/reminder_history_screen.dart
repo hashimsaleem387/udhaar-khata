@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
@@ -61,8 +63,8 @@ class _ReminderHistoryScreenState extends State<ReminderHistoryScreen> {
         _batches = batches;
         _loading = false;
       });
-    } catch (error) {
-      debugPrint('Could not load history: $error');
+    } catch (error, stack) {
+      logError('Could not load history', error, stack);
       if (mounted) setState(() => _loading = false);
     }
   }

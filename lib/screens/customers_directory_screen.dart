@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -121,8 +123,8 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
       // Scores take a little longer, so the list shows first.
       final Map<int, TrustScore> trust = await loadTrustScores();
       if (mounted) setState(() => _trust = trust);
-    } catch (error) {
-      debugPrint('Could not load directory: $error');
+    } catch (error, stack) {
+      logError('Could not load directory', error, stack);
       if (!mounted) return;
       setState(() {
         _loading = false;

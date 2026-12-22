@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/utils/safe_log.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_spacing.dart';
@@ -70,8 +72,8 @@ class _ReminderRulesScreenState extends State<ReminderRulesScreen> {
         context,
       ).showSnackBar(const SnackBar(content: Text('Reminder rules saved')));
       Navigator.pop(context);
-    } catch (error) {
-      debugPrint('Could not save rules: $error');
+    } catch (error, stack) {
+      logError('Could not save rules', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

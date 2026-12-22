@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../data/auto_reminder_repository.dart';
@@ -45,8 +47,8 @@ class _DueTodayScreenState extends State<DueTodayScreen> {
   Future<void> _planAndLoad() async {
     try {
       await AutoReminderRepository.instance.planToday();
-    } catch (error) {
-      debugPrint('Could not plan reminders: $error');
+    } catch (error, stack) {
+      logError('Could not plan reminders', error, stack);
     }
     await _load();
   }
@@ -61,8 +63,8 @@ class _DueTodayScreenState extends State<DueTodayScreen> {
         _loading = false;
         _failed = false;
       });
-    } catch (error) {
-      debugPrint('Could not load due reminders: $error');
+    } catch (error, stack) {
+      logError('Could not load due reminders', error, stack);
       if (!mounted) return;
       setState(() {
         _loading = false;

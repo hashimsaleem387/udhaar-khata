@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../data/customer_repository.dart';
 import '../data/promise_repository.dart';
 import '../models/app_settings.dart';
@@ -73,7 +75,7 @@ Future<void> sendReceiptIfWanted(
         items: items,
       ),
     );
-  } catch (error) {
-    debugPrint('Could not send the receipt: $error');
+  } catch (error, stack) {
+    logError('Could not send the receipt', error, stack);
   }
 }

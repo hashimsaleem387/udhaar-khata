@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_text_styles.dart';
 import '../data/data_changes.dart';
 import '../data/template_repository.dart';
@@ -42,8 +44,8 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
         _templates = templates;
         _loading = false;
       });
-    } catch (error) {
-      debugPrint('Could not load templates: $error');
+    } catch (error, stack) {
+      logError('Could not load templates', error, stack);
       if (mounted) setState(() => _loading = false);
     }
   }

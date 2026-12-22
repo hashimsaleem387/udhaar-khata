@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/utils/safe_log.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
@@ -130,8 +132,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         _loadFailed = false;
       });
       await _loadScores();
-    } catch (error) {
-      debugPrint('Could not load customer: $error');
+    } catch (error, stack) {
+      logError('Could not load customer', error, stack);
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -146,8 +148,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     try {
       final Map<int, CustomerScores> all = await loadScores();
       if (mounted) setState(() => _scores = all[_customer.id]);
-    } catch (error) {
-      debugPrint('Could not load scores: $error');
+    } catch (error, stack) {
+      logError('Could not load scores', error, stack);
     }
   }
 
@@ -173,8 +175,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         'statement_${fileSlug(_customer.name)}_${toDateOnlyString(now)}.pdf',
         text: 'Statement for ${_customer.name}',
       );
-    } catch (error) {
-      debugPrint('Could not share the statement: $error');
+    } catch (error, stack) {
+      logError('Could not share the statement', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not make the PDF. Try again.')),
@@ -266,8 +268,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           ),
         ),
       );
-    } catch (error) {
-      debugPrint('Could not write off: $error');
+    } catch (error, stack) {
+      logError('Could not write off', error, stack);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not save. Please try again.')),

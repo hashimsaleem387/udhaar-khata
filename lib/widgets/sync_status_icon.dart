@@ -17,18 +17,23 @@ class SyncStatusIcon extends StatelessWidget {
     return ListenableBuilder(
       listenable: sync,
       builder: (context, _) {
-        final (IconData icon, String tip) = switch (sync.status) {
-          SyncStatus.synced => (Icons.cloud_done_outlined, 'All synced'),
-          SyncStatus.pending => (
-            Icons.cloud_upload_outlined,
-            'Saved on phone, will sync when online',
-          ),
-          SyncStatus.error => (Icons.cloud_off_outlined, 'Sync problem'),
-          SyncStatus.off => (Icons.cloud_off_outlined, 'Sync is off'),
-        };
+        final int waiting = sync.inShop ? sync.waitingCount : 0;
+        final IconData icon = !sync.inShop
+            ? Icons
+                  .phone_android_outlined // saved on this phone
+            : sync.status == SyncStatus.error
+            ? Icons.cloud_off_outlined
+            : waiting > 0
+            ? Icons.cloud_upload_outlined
+            : Icons.cloud_done_outlined;
         return IconButton(
-          tooltip: tip,
-          icon: Icon(icon),
+          // "Saved on phone", "3 changes waiting", "Synced" or the problem.
+          tooltip: sync.statusText,
+          icon: Badge(
+            isLabelVisible: waiting > 0,
+            label: Text(waiting > 99 ? '99+' : '$waiting'),
+            child: Icon(icon),
+          ),
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute<void>(builder: (_) => const ShopSyncScreen()),

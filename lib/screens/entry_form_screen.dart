@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/utils/safe_log.dart';
 import 'package:flutter/services.dart';
 
 import '../core/utils/rupee_input.dart';
@@ -122,9 +124,9 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     try {
       final List<String> past = await LedgerRepository.instance.pastItemTexts();
       if (mounted) setState(() => _pastItems = past);
-    } catch (error) {
+    } catch (error, stack) {
       // Suggestions are extra: the form works without them.
-      debugPrint('Could not load past items: $error');
+      logError('Could not load past items', error, stack);
     }
   }
 
@@ -347,8 +349,8 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                         undoable,
                         reason: 'Undo after saving',
                       );
-                    } catch (error) {
-                      debugPrint('Could not undo: $error');
+                    } catch (error, stack) {
+                      logError('Could not undo', error, stack);
                       messenger.showSnackBar(
                         const SnackBar(
                           content: Text(
@@ -362,8 +364,8 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         ),
       );
       Navigator.pop(context, true);
-    } catch (error) {
-      debugPrint('Could not save entry: $error');
+    } catch (error, stack) {
+      logError('Could not save entry', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       _showMessage('Could not save. Please try again.');

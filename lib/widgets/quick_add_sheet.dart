@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/utils/safe_log.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
@@ -57,8 +59,8 @@ Future<void> showQuickAdd(BuildContext context) async {
               saved.entry,
               reason: 'Undo after Quick add',
             );
-          } catch (error) {
-            debugPrint('Could not undo: $error');
+          } catch (error, stack) {
+            logError('Could not undo', error, stack);
             messenger.showSnackBar(
               const SnackBar(content: Text('Could not undo. Open the khata.')),
             );
@@ -122,8 +124,8 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       HapticFeedback.mediumImpact();
       if (!mounted) return;
       Navigator.pop(context, _Saved(entry.withId(id)));
-    } catch (error) {
-      debugPrint('Quick add failed: $error');
+    } catch (error, stack) {
+      logError('Quick add failed', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

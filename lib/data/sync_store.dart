@@ -374,6 +374,52 @@ class SyncStore {
     }
   }
 
+  /// How many of my changes the cloud has not confirmed yet (kept on the
+  /// phone, so the number survives closing the app). With `me` null (not
+  /// signed in) everything made so far counts as waiting.
+  Future<int> unsentCount(String? me) async {
+    final Database db = await _db.database;
+    final String? confirmedUpTo = me == null
+        ? null
+        : await meta(confirmedUpToKey);
+    final String mine = me == null
+        ? '1 = 1'
+        : '(updated_by = ? OR updated_by IS NULL)';
+    final String newer = confirmedUpTo == null
+        ? ''
+        : ' AND (updated_at IS NULL OR updated_at > ?)';
+    final List<Object?> args = [?me, ?confirmedUpTo];
+    int count = 0;
+    for (final String table in ['customers', 'payment_promises']) {
+      count +=
+          Sqflite.firstIntValue(
+            await db.rawQuery(
+              'SELECT COUNT(*) FROM $table WHERE $mine$newer',
+              args,
+            ),
+          ) ??
+          0;
+    }
+    count +=
+        Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM entry_versions WHERE uploaded = 0'
+            '${me == null ? '' : ' AND (author_uid = ? OR author_uid IS NULL)'}',
+            [?me],
+          ),
+        ) ??
+        0;
+    // Changes not yet turned into versions count too.
+    count +=
+        Sqflite.firstIntValue(
+          await db.rawQuery(
+            "SELECT COUNT(*) FROM sync_outbox WHERE kind = 'entry'",
+          ),
+        ) ??
+        0;
+    return count;
+  }
+
   /// After leaving a shop: nothing counts as sent any more, so joining a
   /// shop later sends everything again (safe: no duplicates).
   Future<void> forgetUploads() async {

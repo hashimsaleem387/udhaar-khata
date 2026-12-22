@@ -542,21 +542,12 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
   }
 
   String _statusText(DateTime? last) {
-    switch (_sync.status) {
-      case SyncStatus.pending:
-        final int n = _sync.waitingCount;
-        return n > 0
-            ? '$n ${n == 1 ? 'change' : 'changes'} saved on this phone, '
-                  'sending when the internet is on.'
-            : 'Saved on this phone. Will sync when the internet is on.';
-      case SyncStatus.error:
-        return 'Sync problem: ${_sync.lastError ?? 'unknown'}';
-      case SyncStatus.synced:
-      case SyncStatus.off:
-        return last == null
-            ? 'Synced'
-            : 'All changes synced · ${formatTime(last)}';
+    final String status = _sync.statusText;
+    // "Synced · 3:41 PM"; otherwise the waiting number or the problem.
+    if (status == 'Synced' && last != null) {
+      return 'Synced · ${formatTime(last)}';
     }
+    return status;
   }
 }
 

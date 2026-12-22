@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../data/customer_repository.dart';
@@ -112,10 +114,10 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
     setState(() => _saving = true);
     try {
       await _checkNameAndSave(name, phone);
-    } catch (error) {
+    } catch (error, stack) {
       // Something went wrong with the database: tell the user and let
       // them press Save again, instead of freezing the button.
-      debugPrint('Could not save customer: $error');
+      logError('Could not save customer', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

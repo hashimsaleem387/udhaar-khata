@@ -472,6 +472,91 @@ void main() {
       expect((await bhai.store.history(ours.uid!)), hasLength(3));
     },
   );
+
+  test(
+    'a whole day in airplane mode: nothing lost, all sent once later',
+    () async {
+      // Offline: a customer with a name only, udhaar, a payment, an edit
+      // and a delete. Every save works without any internet.
+      final int id = await me.customers.insertCustomer(
+        Customer(name: 'Name only', createdAt: DateTime(2026, 12, 22)),
+      );
+      await me.ledger.addEntry(
+        LedgerEntry(
+          customerId: id,
+          type: EntryType.creditGiven,
+          amountPaisa: 80000,
+          createdAt: DateTime(2026, 12, 22, 9),
+        ),
+      );
+      await me.send(); // the app does this 0.3 s after each save
+      await me.ledger.addEntry(
+        LedgerEntry(
+          customerId: id,
+          type: EntryType.paymentReceived,
+          amountPaisa: 30000,
+          createdAt: DateTime(2026, 12, 22, 10),
+        ),
+      );
+      await me.send(); // the app does this 0.3 s after each save
+      final List<LedgerEntry> entries = await me.ledger.getEntries(id);
+      final LedgerEntry udhaar = entries.firstWhere(
+        (e) => e.type == EntryType.creditGiven,
+      );
+      await me.ledger.editEntry(
+        udhaar.copyWith(amountPaisa: 90000),
+        reason: 'x',
+      );
+      await me.send(); // the app does this 0.3 s after each save
+      await me.ledger.addEntry(
+        LedgerEntry(
+          customerId: id,
+          type: EntryType.creditGiven,
+          amountPaisa: 5000,
+          createdAt: DateTime(2026, 12, 22, 11),
+        ),
+      );
+      await me.send(); // the app does this 0.3 s after each save
+      final LedgerEntry typo = (await me.ledger.getEntries(
+        id,
+      )).firstWhere((e) => e.amountPaisa == 5000);
+      await me.ledger.deleteEntry(typo, reason: 'typed twice');
+      await me.send(); // turns the changes into history (no internet)
+      expect(await me.store.unsentCount('uid-me'), greaterThan(0));
+
+      // The app is closed and opened again.
+      final String path = join(tempDir.path, 'me.db');
+      await me.db.close();
+      me = _Phone(
+        AppDatabase(factoryOverride: databaseFactoryFfi, pathOverride: path),
+      );
+      final Customer back = (await me.customers.getCustomers()).single;
+      expect(back.name, 'Name only');
+      expect(back.phone, isNull);
+      expect(back.balancePaisa, 90000 - 30000);
+      final int waiting = await me.store.unsentCount('uid-me');
+      expect(waiting, greaterThan(0));
+
+      // Internet is back: everything is sent once and confirmed.
+      final cloud = _Cloud();
+      final List<CloudWrite> writes = await me.store.unsentWrites('uid-me');
+      expect(cloud.send(writes), isEmpty);
+      await me.store.markUploaded([
+        for (final w in writes)
+          if (w.collection == CloudCollections.entryVersions) w.id,
+      ]);
+      await me.store.confirmUpTo(_newestUpdatedAt(writes));
+      expect(await me.store.unsentCount('uid-me'), 0);
+      expect(await me.store.unsentWrites('uid-me'), isEmpty);
+
+      // The brother's phone gets the same khata.
+      await bhai.receive(cloud.all());
+      expect(await _totalOf(bhai), 60000);
+      expect(cloud.ids(CloudCollections.customers), hasLength(1));
+      // 3 entries, 5 versions (added x3, edited, deleted): each sent once.
+      expect(cloud.ids(CloudCollections.entryVersions), hasLength(5));
+    },
+  );
 }
 
 /// A pretend Firestore that behaves like the real one with our rules:

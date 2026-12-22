@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -69,8 +71,8 @@ class _BackupScreenState extends State<BackupScreen> {
         );
         if (mounted) _show('Backup made. Keep the file somewhere safe.');
       }
-    } catch (error) {
-      debugPrint('Backup failed: $error');
+    } catch (error, stack) {
+      logError('Backup failed', error, stack);
       if (mounted) _show('Could not make the backup. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -121,8 +123,8 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mounted) _show('Restored: ${backup.description}');
     } on BackupException catch (error) {
       if (mounted) _show(error.message);
-    } catch (error) {
-      debugPrint('Restore failed: $error');
+    } catch (error, stack) {
+      logError('Restore failed', error, stack);
       if (mounted) {
         _show('Could not restore. Nothing was changed on this phone.');
       }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../data/template_repository.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
@@ -69,8 +71,8 @@ Future<void> _sendReminder(
         SnackBar(content: Text('Could not open ${channel.label}.')),
       );
     }
-  } catch (error) {
-    debugPrint('Could not send reminder: $error');
+  } catch (error, stack) {
+    logError('Could not send reminder', error, stack);
     messenger.showSnackBar(
       const SnackBar(content: Text('Could not send. Please try again.')),
     );

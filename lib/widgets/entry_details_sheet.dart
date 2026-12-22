@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -81,8 +83,8 @@ class _EntryDetailsState extends State<_EntryDetails> {
     if (uid != null) {
       try {
         versions = await SyncStore.instance.history(uid);
-      } catch (error) {
-        debugPrint('Could not load history: $error');
+      } catch (error, stack) {
+        logError('Could not load history', error, stack);
       }
     }
     if (mounted) setState(() => _history = describeHistory(versions));
@@ -227,7 +229,9 @@ class _HistoryTile extends StatelessWidget {
                   decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
                 ),
                 if (!isLast)
-                  Expanded(child: Container(width: 2, color: AppColors.divider)),
+                  Expanded(
+                    child: Container(width: 2, color: AppColors.divider),
+                  ),
               ],
             ),
           ),

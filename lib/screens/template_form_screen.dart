@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -82,8 +84,8 @@ class _TemplateFormScreenState extends State<TemplateFormScreen> {
           ? await repo.updateTemplate(template)
           : await repo.addTemplate(template);
       if (mounted) Navigator.pop(context);
-    } catch (error) {
-      debugPrint('Could not save template: $error');
+    } catch (error, stack) {
+      logError('Could not save template', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

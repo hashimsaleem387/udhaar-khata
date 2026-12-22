@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/customer_search.dart';
@@ -107,10 +109,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
         _loadFailed = false;
       });
-    } catch (error) {
+    } catch (error, stack) {
       // If the database can't be opened, show a message instead of
       // crashing. `debugPrint` writes the real error to the console.
-      debugPrint('Could not load customers: $error');
+      logError('Could not load customers', error, stack);
       if (!mounted) return;
       setState(() {
         _loading = false;

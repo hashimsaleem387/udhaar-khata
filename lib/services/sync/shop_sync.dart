@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../data/backup_repository.dart';
@@ -146,7 +147,55 @@ class ShopSync extends ChangeNotifier {
 
   /// How many changes are sent but not yet confirmed by the cloud.
   int _waiting = 0;
-  int get waitingCount => _waiting;
+
+  /// How many changes on this phone the cloud has not confirmed yet
+  /// (counted from the phone's database, so it survives a restart).
+  int _unsent = 0;
+  int get waitingCount => max(_waiting, _unsent);
+
+  /// The small status in simple words: "Saved on phone", "3 changes
+  /// waiting", "Synced", or the problem.
+  String get statusText {
+    if (!inShop) return 'Saved on phone';
+    if (_status == SyncStatus.error) return friendlyProblem(_lastError);
+    final int n = waitingCount;
+    if (n > 0) return '$n ${n == 1 ? 'change' : 'changes'} waiting';
+    return 'Synced';
+  }
+
+  /// A sync problem in words a shopkeeper understands.
+  static String friendlyProblem(String? error) {
+    final String text = error ?? '';
+    if (text.contains('permission-denied')) {
+      return 'Not allowed: this phone may no longer be in the shop';
+    }
+    if (text.contains('unavailable') || text.contains('network')) {
+      return 'No internet: changes are safe on the phone';
+    }
+    if (text.contains('unauthenticated')) return 'Please sign in again';
+    if (text.contains('resource-exhausted')) {
+      return 'Too many changes today: they will be sent tomorrow';
+    }
+    return 'Sync problem: changes are safe on the phone';
+  }
+
+  Timer? _countTimer;
+
+  /// Recounts the waiting changes (a moment later, so many quick changes
+  /// only count once).
+  void _recount() {
+    _countTimer?.cancel();
+    _countTimer = Timer(const Duration(milliseconds: 500), () async {
+      try {
+        _unsent = inShop ? await _store.unsentCount(user?.uid) : 0;
+        notifyListeners();
+      } catch (error) {
+        debugPrint('Sync: could not count waiting changes: $error');
+      }
+    });
+  }
+
+  AppLifecycleListener? _lifecycle;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   StreamSubscription<Object?>? _requestsSub;
@@ -175,6 +224,7 @@ class ShopSync extends ChangeNotifier {
   Future<void> start() async {
     // Even without a shop, waiting changes become entry history.
     DataChanges.instance.addListener(_scheduleFlush);
+    DataChanges.instance.addListener(_recount);
     unawaited(flushNow());
     if (!isSupported) return;
     try {
@@ -201,11 +251,19 @@ class ShopSync extends ChangeNotifier {
     _knownNames = _decodeNames(await _store.meta('knownNames'));
     _pendingShopId = await _store.meta('pendingShopId');
     await _store.setActor(user?.uid);
+    // Back to the app (e.g. after the internet came back): send anything
+    // still waiting.
+    _lifecycle ??= AppLifecycleListener(
+      onResume: () {
+        if (inShop && _waiting == 0) unawaited(_resendUnconfirmed());
+      },
+    );
     if (inShop) {
       await _startListening();
       // Anything not confirmed last time (app closed while sending):
       // send it again now.
       unawaited(_resendUnconfirmed());
+      _recount();
     } else if (isSignedIn && _pendingShopId != null) {
       _listenForApproval(_pendingShopId!);
     }
@@ -683,6 +741,7 @@ class ShopSync extends ChangeNotifier {
       _failedThisRound = false;
       if (_status == SyncStatus.pending) _status = SyncStatus.synced;
       _lastSyncedAt = DateTime.now();
+      _recount();
     }
     notifyListeners();
   }

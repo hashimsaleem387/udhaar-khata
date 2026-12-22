@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../core/utils/safe_log.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_spacing.dart';
@@ -60,8 +62,8 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
         _customers = all;
         _loading = false;
       });
-    } catch (error) {
-      debugPrint('Could not load customers: $error');
+    } catch (error, stack) {
+      logError('Could not load customers', error, stack);
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -117,8 +119,8 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
         SnackBar(content: Text('${_selected.length} customers updated')),
       );
       Navigator.pop(context);
-    } catch (error) {
-      debugPrint('Could not update customers: $error');
+    } catch (error, stack) {
+      logError('Could not update customers', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

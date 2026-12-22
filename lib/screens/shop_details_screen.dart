@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/pakistani_phone.dart';
@@ -59,8 +61,8 @@ class _ShopDetailsScreenState extends State<ShopDetailsScreen> {
         context,
       ).showSnackBar(const SnackBar(content: Text('Shop details saved')));
       Navigator.pop(context);
-    } catch (error) {
-      debugPrint('Could not save shop details: $error');
+    } catch (error, stack) {
+      logError('Could not save shop details', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

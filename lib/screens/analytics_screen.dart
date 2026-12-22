@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
@@ -81,8 +83,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         _loading = false;
         _failed = false;
       });
-    } catch (error) {
-      debugPrint('Could not load analytics: $error');
+    } catch (error, stack) {
+      logError('Could not load analytics', error, stack);
       if (!mounted || number != _loadNumber) return;
       setState(() {
         _loading = false;
@@ -156,8 +158,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         case _Export.customersCsv:
           await shareCsv(customersCsv(report), 'customers_$day.csv');
       }
-    } catch (error) {
-      debugPrint('Could not export: $error');
+    } catch (error, stack) {
+      logError('Could not export', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not make the file. Try again.')),

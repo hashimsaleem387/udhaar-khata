@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -47,8 +49,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
   Future<void> _planAndCount() async {
     try {
       await AutoReminderRepository.instance.planToday();
-    } catch (error) {
-      debugPrint('Could not plan reminders: $error');
+    } catch (error, stack) {
+      logError('Could not plan reminders', error, stack);
     }
     await _loadCount();
   }
@@ -66,8 +68,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
         _dueCount = queue.length;
         _duePaisa = owed.values.fold(0, (sum, p) => sum + p);
       });
-    } catch (error) {
-      debugPrint('Could not count due reminders: $error');
+    } catch (error, stack) {
+      logError('Could not count due reminders', error, stack);
     }
   }
 

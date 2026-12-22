@@ -33,13 +33,55 @@ class AppDatabase {
   Future<Database>? _opening;
 
   /// Gives the open database, opening it the first time it is needed.
-  Future<Database> get database {
+  Future<Database> get database async {
+    final Future<Database> opening = _openOnce();
+    final Database db = await opening;
+    // Second safety net: if the database was closed under us (e.g. by
+    // another part of the app in the same process), open it again
+    // instead of failing every save. Checked at most every 2 seconds, so
+    // busy screens stay fast.
+    final DateTime now = DateTime.now();
+    if (_checkedAt != null &&
+        now.difference(_checkedAt!) < const Duration(seconds: 2) &&
+        db.isOpen) {
+      return db;
+    }
+    if (await _stillOpen(db)) {
+      _checkedAt = now;
+      return db;
+    }
+    _checkedAt = null;
+    debugPrint('Database was closed; opening it again.');
+    // Let sqflite forget the dead connection, so it really opens anew.
+    try {
+      await db.close();
+    } catch (_) {}
+    if (identical(_opening, opening)) _opening = null;
+    return _openOnce();
+  }
+
+  /// Opens the database the first time; later calls get the same one.
+  Future<Database> _openOnce() {
     // `??=` means: only start opening it if we haven't already.
     return _opening ??= _open().catchError((Object error) {
       // Opening failed: forget it, so the next call tries again.
       _opening = null;
       throw error;
     });
+  }
+
+  DateTime? _checkedAt;
+
+  /// A tiny query that fails if the connection was closed.
+  static Future<bool> _stillOpen(Database db) async {
+    if (!db.isOpen) return false;
+    try {
+      await db.rawQuery('SELECT 1');
+      return true;
+    } on DatabaseException catch (error) {
+      if (error.isDatabaseClosedError()) return false;
+      rethrow;
+    }
   }
 
   /// Closes the database (used by tests and when restoring a backup).
@@ -113,6 +155,23 @@ class AppDatabase {
     return testPath == null ? _filePath(name) : join(dirname(testPath), name);
   }
 
+  /// Reads the version of the database file at `path` without changing
+  /// anything.
+  static Future<int> peekVersion(DatabaseFactory factory, String path) async {
+    final Database peek = await factory.openDatabase(
+      path,
+      // singleInstance: false = its OWN connection. Without this, sqflite
+      // gives back the app's open connection, and closing the peek closed
+      // the app's database too (then every save failed).
+      options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+    );
+    try {
+      return await peek.getVersion();
+    } finally {
+      await peek.close();
+    }
+  }
+
   /// If the saved database is older than this app version, copies it to
   /// a backup file BEFORE the upgrade runs.
   Future<void> _backupIfUpgrading(DatabaseFactory factory, String path) async {
@@ -121,13 +180,7 @@ class AppDatabase {
     try {
       if (!await factory.databaseExists(path)) return; // first install
 
-      // Peek at the version without changing anything.
-      final Database peek = await factory.openDatabase(
-        path,
-        options: OpenDatabaseOptions(readOnly: true),
-      );
-      final int oldVersion = await peek.getVersion();
-      await peek.close();
+      final int oldVersion = await peekVersion(factory, path);
       if (oldVersion == 0 || oldVersion >= schemaVersion) return;
 
       final Uint8List bytes = await factory.readDatabaseBytes(path);

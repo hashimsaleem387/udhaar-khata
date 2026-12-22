@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/utils/rupee_input.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -108,8 +110,8 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
         _loading = false;
       });
       _selectAll();
-    } catch (error) {
-      debugPrint('Could not load bulk list: $error');
+    } catch (error, stack) {
+      logError('Could not load bulk list', error, stack);
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -196,8 +198,8 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
               SendQueueScreen(title: 'Bulk: $source', items: items),
         ),
       );
-    } catch (error) {
-      debugPrint('Could not start bulk reminders: $error');
+    } catch (error, stack) {
+      logError('Could not start bulk reminders', error, stack);
       if (!mounted) return;
       setState(() => _starting = false);
       ScaffoldMessenger.of(context).showSnackBar(

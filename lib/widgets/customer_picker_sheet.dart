@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -72,8 +74,8 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
         _customers = widget.recentFirst ? sortRecentFirst(all) : all;
         _loading = false;
       });
-    } catch (error) {
-      debugPrint('Could not load customers: $error');
+    } catch (error, stack) {
+      logError('Could not load customers', error, stack);
       if (mounted) setState(() => _loading = false);
     }
   }

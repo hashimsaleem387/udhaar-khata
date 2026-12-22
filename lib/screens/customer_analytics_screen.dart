@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/safe_log.dart';
+
 import '../core/utils/rupee_input.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
@@ -59,8 +61,8 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
         _scores = all[_customer.id];
         _loading = false;
       });
-    } catch (error) {
-      debugPrint('Could not load customer analytics: $error');
+    } catch (error, stack) {
+      logError('Could not load customer analytics', error, stack);
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -83,8 +85,8 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
           ),
         ),
       );
-    } catch (error) {
-      debugPrint('Could not save the limit: $error');
+    } catch (error, stack) {
+      logError('Could not save the limit', error, stack);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not save. Please try again.')),
