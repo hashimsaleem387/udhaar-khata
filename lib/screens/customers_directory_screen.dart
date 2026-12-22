@@ -14,6 +14,7 @@ import '../services/analytics_loader.dart';
 import '../services/customer_directory.dart';
 import '../services/customer_status.dart';
 import '../services/settings_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/contact_actions.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/empty_state.dart';
@@ -197,7 +198,7 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Customers'),
-        actions: [_buildSortMenu()],
+        actions: [const PrivacyEyeButton(), _buildSortMenu()],
       ),
       body: Column(
         children: [

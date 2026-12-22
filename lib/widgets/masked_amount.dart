@@ -1,105 +1,214 @@
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/utils/money_format.dart';
 import '../services/privacy_controller.dart';
 
-/// An amount that can be hidden, like the Easypaisa balance:
-/// "Rs ••••••" until you tap the eye, then "Rs 12,400" fades in.
+/// An amount that can be hidden.
 ///
-/// Use it EVERYWHERE an amount is shown, so privacy works the same in the
-/// whole app. Amounts with the same `id` show and hide together.
-class MaskedAmount extends StatelessWidget {
+/// Hidden, it is a soft blurred pill with a PRETEND "Rs 88,888" inside,
+/// in the amount's own colour (red stays red, green stays green), so you
+/// still see "owes" or "paid" at a glance, but not how much, nor even
+/// how many digits.
+///
+/// - The eye in the app bar shows every amount at once.
+/// - Tapping one hidden amount shows just that one for 3 seconds.
+///
+/// Use it EVERYWHERE an amount is shown, so privacy works the same in
+/// the whole app.
+class MaskedAmount extends StatefulWidget {
   /// The amount in paisa.
   final int amountPaisa;
 
-  /// Which group this amount belongs to, e.g. PrivacyController.totalId
-  /// or PrivacyController.customerId(5).
+  /// Which part of the app this amount belongs to, e.g.
+  /// PrivacyController.totalId or PrivacyController.customerId(5).
   final String id;
 
   final TextStyle? style;
 
-  /// Show the eye button next to the amount. Turn it off for extra
-  /// amounts that follow another amount's eye (e.g. "Overdue: Rs X").
-  final bool showEye;
-
-  /// Text before the amount, e.g. "Overdue: ".
+  /// Text before the amount, e.g. "Overdue: ". It always shows.
   final String prefix;
-
-  /// Size of the eye icon.
-  final double eyeSize;
 
   /// Only tests pass their own controller.
   final PrivacyController? controller;
 
-  /// What a hidden amount looks like.
-  static const String hiddenText = 'Rs ••••••';
+  /// The pretend amount shown (blurred) while hidden.
+  static const String fakeAmount = 'Rs 88,888';
 
   const MaskedAmount({
     super.key,
     required this.amountPaisa,
     required this.id,
     this.style,
-    this.showEye = true,
     this.prefix = '',
-    this.eyeSize = 20,
     this.controller,
   });
 
   @override
+  State<MaskedAmount> createState() => _MaskedAmountState();
+}
+
+class _MaskedAmountState extends State<MaskedAmount> with PeekMixin {
+  @override
+  PrivacyController get privacy =>
+      widget.controller ?? PrivacyController.instance;
+
+  @override
   Widget build(BuildContext context) {
-    final PrivacyController privacy = controller ?? PrivacyController.instance;
+    final bool shown = privacy.isRevealed(widget.id) || peeking;
+    final TextStyle style = DefaultTextStyle.of(
+      context,
+    ).style.merge(widget.style);
 
-    // ListenableBuilder redraws only this widget when privacy changes.
-    return ListenableBuilder(
-      listenable: privacy,
-      builder: (context, _) {
-        final bool revealed = privacy.isRevealed(id);
-
-        // AnimatedSwitcher fades between the hidden and shown text.
-        // The `key` tells it that the text really changed.
-        final Widget amount = AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: Text(
-            '$prefix${revealed ? formatMoney(amountPaisa) : hiddenText}',
-            key: ValueKey<bool>(revealed),
+    final Widget content = shown
+        ? Text(
+            '${widget.prefix}${formatMoney(widget.amountPaisa)}',
             style: style,
-          ),
-        );
-        // An amount never breaks over two lines or runs off the screen:
-        // when there is not enough room (small phone, big text) it
-        // shrinks a little instead.
-        if (!showEye || !privacy.enabled) return _shrinkToFit(amount);
-
-        return _shrinkToFit(
-          Row(
+          )
+        : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              amount,
-              IconButton(
-                onPressed: () => privacy.toggle(id),
-                icon: Icon(
-                  revealed ? Icons.visibility_off_outlined : Icons.visibility,
-                ),
-                iconSize: eyeSize,
-                color: AppColors.textSecondary,
-                tooltip: revealed ? 'Hide amount' : 'Show amount',
-                // A smaller button so rows stay compact.
-                visualDensity: VisualDensity.compact,
-              ),
+              if (widget.prefix.isNotEmpty) Text(widget.prefix, style: style),
+              HiddenAmountPill(style: style),
             ],
-          ),
-        );
-      },
-    );
-  }
+          );
 
-  /// Full size when it fits; smaller (never bigger) when it doesn't.
-  static Widget _shrinkToFit(Widget child) =>
-      FittedBox(
+    return withPeek(
+      shown: shown,
+      // An amount never breaks over two lines or runs off the screen:
+      // when there is not enough room (small phone, big text) it shrinks
+      // a little instead.
+      child: FittedBox(
         fit: BoxFit.scaleDown,
         // Start-aligned like plain text, if given more room than needed.
         alignment: AlignmentDirectional.centerStart,
-        child: child,
-      );
+        child: content,
+      ),
+    );
+  }
+}
+
+/// The hidden look: a rounded pill with a blurred "Rs 88,888" in the
+/// amount's colour.
+class HiddenAmountPill extends StatelessWidget {
+  final TextStyle style;
+
+  const HiddenAmountPill({super.key, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = style.color ?? AppColors.textPrimary;
+    final double size = style.fontSize ?? 14;
+    return Semantics(
+      label: 'Amount hidden. Tap to show.',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: size * 0.35),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(size),
+          ),
+          // The blur grows with the text, so big and small amounts look
+          // equally unreadable.
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: size * 0.28,
+              sigmaY: size * 0.28,
+              tileMode: TileMode.decal,
+            ),
+            child: Text(MaskedAmount.fakeAmount, style: style),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The shared "tap a hidden amount to peek" behaviour, used by
+/// MaskedAmount and MaskedText.
+mixin PeekMixin<T extends StatefulWidget> on State<T> {
+  /// The controller to follow.
+  PrivacyController get privacy;
+
+  /// True for the 3 seconds after a tap.
+  bool peeking = false;
+  Timer? _peekTimer;
+  late PrivacyController _listening;
+  late int _hideCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _listening = privacy;
+    _hideCount = _listening.hideCount;
+    _listening.addListener(_onPrivacyChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Tests may swap the controller.
+    if (!identical(privacy, _listening)) {
+      _listening.removeListener(_onPrivacyChanged);
+      _listening = privacy;
+      _hideCount = _listening.hideCount;
+      _listening.addListener(_onPrivacyChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _peekTimer?.cancel();
+    _listening.removeListener(_onPrivacyChanged);
+    super.dispose();
+  }
+
+  void _onPrivacyChanged() {
+    if (!mounted) return;
+    // "Hide all" (or the app going to the background) ends a peek too.
+    if (_listening.hideCount != _hideCount) {
+      _hideCount = _listening.hideCount;
+      _stopPeek();
+    }
+    setState(() {});
+  }
+
+  Future<void> _peek() async {
+    if (!await privacy.allowPeek() || !mounted) return;
+    HapticFeedback.selectionClick();
+    setState(() => peeking = true);
+    _peekTimer?.cancel();
+    _peekTimer = Timer(PrivacyController.peekTime, () {
+      if (mounted) setState(_stopPeek);
+    });
+  }
+
+  void _stopPeek() {
+    _peekTimer?.cancel();
+    _peekTimer = null;
+    peeking = false;
+  }
+
+  /// Fades between hidden and shown, and makes a hidden amount
+  /// tappable. A shown amount lets taps through to the row under it.
+  Widget withPeek({required bool shown, required Widget child}) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: shown ? null : _peek,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previous, ?current],
+        ),
+        child: KeyedSubtree(key: ValueKey<bool>(shown), child: child),
+      ),
+    );
+  }
 }

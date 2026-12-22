@@ -7,6 +7,7 @@ import '../models/reminder_channel.dart';
 import '../models/reminder_item.dart';
 import '../services/privacy_controller.dart';
 import '../services/send_queue_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
@@ -65,7 +66,10 @@ class _SendQueueScreenState extends State<SendQueueScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: const [PrivacyEyeButton()],
+      ),
       body: ListenableBuilder(
         listenable: _queue,
         builder: (context, _) => Column(

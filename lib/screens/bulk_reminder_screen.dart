@@ -21,6 +21,7 @@ import '../services/customer_directory.dart';
 import '../services/privacy_controller.dart';
 import '../services/reminder_messages.dart';
 import '../services/settings_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/bulk_customer_tile.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
@@ -226,7 +227,10 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
     final DateTime now = DateTime.now();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Bulk reminders')),
+      appBar: AppBar(
+        title: const Text('Bulk reminders'),
+        actions: const [PrivacyEyeButton()],
+      ),
       body: ListView(
         children: [
           _buildChoices(),

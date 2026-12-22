@@ -54,7 +54,6 @@ class ActionListsCard extends StatelessWidget {
                 MaskedAmount(
                   amountPaisa: list.totalPaisa,
                   id: PrivacyController.analyticsId,
-                  showEye: false,
                   style: AppTextStyles.small,
                 ),
               ],

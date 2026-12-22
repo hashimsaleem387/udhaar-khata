@@ -39,14 +39,12 @@ class TotalOutstandingCard extends StatelessWidget {
               amountPaisa: totalPaisa,
               id: PrivacyController.totalId,
               style: AppTextStyles.amountLarge.copyWith(color: AppColors.gave),
-              eyeSize: 24,
             ),
             // Same id: it shows and hides together with the total.
             MaskedAmount(
               amountPaisa: overduePaisa,
               id: PrivacyController.totalId,
               prefix: 'Overdue: ',
-              showEye: false,
               style: AppTextStyles.small,
             ),
           ],

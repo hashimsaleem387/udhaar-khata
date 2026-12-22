@@ -7,6 +7,7 @@ import '../models/customer.dart';
 import '../services/analytics_service.dart';
 import '../services/privacy_controller.dart';
 import '../services/scoring_service.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
@@ -45,7 +46,7 @@ class AnalyticsCustomersScreen extends StatelessWidget {
       (c) => (report.scores[c.id]?.metrics.balancePaisa ?? 0) > 0,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: Text(title), actions: const [PrivacyEyeButton()]),
       body: customers.isEmpty
           ? const EmptyState(
               icon: Icons.people_outline,
@@ -103,7 +104,6 @@ class AnalyticsCustomersScreen extends StatelessWidget {
       trailing: MaskedAmount(
         amountPaisa: balance.abs(),
         id: PrivacyController.analyticsId,
-        showEye: false,
         style: AppTextStyles.amount.copyWith(
           color: balance > 0 ? AppColors.gave : AppColors.got,
         ),

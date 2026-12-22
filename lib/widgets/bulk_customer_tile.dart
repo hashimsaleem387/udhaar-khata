@@ -58,7 +58,6 @@ class BulkCustomerTile extends StatelessWidget {
           MaskedAmount(
             amountPaisa: customer.balancePaisa,
             id: PrivacyController.remindersId,
-            showEye: false,
             style: AppTextStyles.amount.copyWith(color: AppColors.gave),
           ),
         ],

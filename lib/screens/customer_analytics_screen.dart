@@ -13,6 +13,7 @@ import '../services/analytics_loader.dart';
 import '../services/customer_metrics.dart';
 import '../services/privacy_controller.dart';
 import '../services/scoring_service.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
 import '../widgets/trust_badge.dart';
@@ -138,7 +139,10 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(_customer.name)),
+        appBar: AppBar(
+          title: Text(_customer.name),
+          actions: const [PrivacyEyeButton()],
+        ),
         body: _buildBody(),
       ),
     );
@@ -214,7 +218,6 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
                   MaskedAmount(
                     amountPaisa: limit,
                     id: _privacyId,
-                    showEye: false,
                     style: AppTextStyles.small,
                   ),
               ],
@@ -288,7 +291,6 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
     Widget money(int paisa) => MaskedAmount(
       amountPaisa: paisa,
       id: _privacyId,
-      showEye: false,
       style: AppTextStyles.bodyBold,
     );
     String percent(double? rate) =>

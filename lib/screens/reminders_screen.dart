@@ -8,6 +8,7 @@ import '../data/data_changes.dart';
 import '../data/reminder_repository.dart';
 import '../models/reminder_item.dart';
 import '../services/privacy_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/masked_amount.dart';
 import 'bulk_due_settings_screen.dart';
 import 'bulk_reminder_screen.dart';
@@ -90,7 +91,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Reminders')),
+      appBar: AppBar(
+        title: const Text('Reminders'),
+        actions: const [PrivacyEyeButton()],
+      ),
       body: ListView(
         children: [
           _buildDueCard(),

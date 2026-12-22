@@ -102,7 +102,6 @@ class AgingCard extends StatelessWidget {
             MaskedAmount(
               amountPaisa: a.amountPaisa,
               id: PrivacyController.analyticsId,
-              showEye: false,
               style: AppTextStyles.bodyBold,
             ),
             Icon(

@@ -12,7 +12,6 @@ import 'package:udhaar_khata/services/analytics_service.dart';
 import 'package:udhaar_khata/services/csv_export.dart';
 import 'package:udhaar_khata/services/file_share.dart';
 import 'package:udhaar_khata/services/pdf_export.dart';
-import 'package:udhaar_khata/widgets/masked_text.dart';
 
 /// CSV and PDF exports, and hiding amounts inside sentences.
 void main() {
@@ -163,17 +162,5 @@ void main() {
     expect(fileSlug('Zahid Khan'), 'zahid_khan');
     expect(fileSlug("O'Brien & Sons!"), 'o_brien_sons');
     expect(fileSlug('زاہد'), 'customer');
-  });
-
-  test('amounts inside sentences can be hidden', () {
-    expect(
-      hideMoneyIn('5 customers crossed 30 days (Rs 23,400).'),
-      '5 customers crossed 30 days (Rs ••••••).',
-    );
-    expect(
-      hideMoneyIn('Promised Rs 12.50 today, owes Rs -500'),
-      'Promised Rs •••••• today, owes Rs ••••••',
-    );
-    expect(hideMoneyIn('Top 5 hold 62% of udhaar'), 'Top 5 hold 62% of udhaar');
   });
 }

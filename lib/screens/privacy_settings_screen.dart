@@ -32,7 +32,10 @@ class PrivacySettingsScreen extends StatelessWidget {
               _SectionTitle('Amounts'),
               SwitchListTile(
                 title: const Text('Hide amounts'),
-                subtitle: const Text('Show "Rs ••••••" until you tap the eye'),
+                subtitle: const Text(
+                  'Amounts are blurred. Tap the eye at the top to show all, '
+                  'or tap one amount to see it for 3 seconds',
+                ),
                 value: s.hideAmountsByDefault,
                 onChanged: (on) =>
                     controller.update(s.copyWith(hideAmountsByDefault: on)),

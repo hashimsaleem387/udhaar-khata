@@ -105,7 +105,6 @@ class _TrendCardState extends State<TrendCard> {
                   MaskedAmount(
                     amountPaisa: chosen.givenPaisa,
                     id: PrivacyController.analyticsId,
-                    showEye: false,
                     style: AppTextStyles.bodyBold,
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -113,7 +112,6 @@ class _TrendCardState extends State<TrendCard> {
                   MaskedAmount(
                     amountPaisa: chosen.collectedPaisa,
                     id: PrivacyController.analyticsId,
-                    showEye: false,
                     style: AppTextStyles.bodyBold,
                   ),
                 ],

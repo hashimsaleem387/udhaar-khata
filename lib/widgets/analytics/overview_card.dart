@@ -161,7 +161,6 @@ class _Stat extends StatelessWidget {
             // Net change: "+Rs 2,000" / "−Rs 700".
             amountPaisa: paisa.abs(),
             id: PrivacyController.analyticsId,
-            showEye: false,
             prefix: signed ? (paisa > 0 ? '+' : (paisa < 0 ? '−' : '')) : '',
             style: style,
           ),

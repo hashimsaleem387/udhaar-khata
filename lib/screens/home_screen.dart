@@ -11,8 +11,8 @@ import '../models/customer.dart';
 import '../services/backup_format.dart';
 import '../services/customer_directory.dart';
 import '../services/customer_status.dart';
-import '../services/privacy_controller.dart';
 import '../services/settings_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/backup_reminder_card.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/customers_on_udhaar_card.dart';
@@ -181,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Udhaar Khata'),
         actions: [
           const SyncStatusIcon(),
-          _buildShowAllButton(),
+          const PrivacyEyeButton(),
           _buildSortMenu(),
         ],
       ),
@@ -253,24 +253,6 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.bolt),
               label: const Text('Quick add'),
             ),
-    );
-  }
-
-  /// The eye in the app bar: "Show all" / "Hide all" amounts.
-  /// Not shown when the "Hide amounts" setting is off.
-  Widget _buildShowAllButton() {
-    final PrivacyController privacy = PrivacyController.instance;
-    return ListenableBuilder(
-      listenable: privacy,
-      builder: (context, _) {
-        if (!privacy.enabled) return const SizedBox.shrink();
-        final bool showing = privacy.allRevealed;
-        return IconButton(
-          icon: Icon(showing ? Icons.visibility_off : Icons.visibility),
-          tooltip: showing ? 'Hide all amounts' : 'Show all amounts',
-          onPressed: showing ? privacy.hideAll : privacy.revealAll,
-        );
-      },
     );
   }
 

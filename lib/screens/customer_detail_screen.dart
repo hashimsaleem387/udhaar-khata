@@ -23,6 +23,7 @@ import '../services/pdf_export.dart';
 import '../services/privacy_controller.dart';
 import '../services/scoring_service.dart';
 import '../services/settings_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/bad_debt_dialog.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/contact_actions.dart';
@@ -390,6 +391,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       appBar: AppBar(
         title: Text(_customer.name),
         actions: [
+          const PrivacyEyeButton(),
           IconButton(
             icon: _sharing
                 ? const SizedBox.square(
@@ -594,7 +596,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       );
     }
     if (promise != null) {
-      // The amount follows the eye: "Promised Rs •••••• on 22 Dec 2026".
+      // The amount follows the eye: "Promised [hidden] on 22 Dec 2026".
       // Tap it to move or cancel the promise.
       facts.add(
         InkWell(
@@ -606,7 +608,6 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             MaskedAmount(
               amountPaisa: promise.amountPaisa,
               id: _privacyId,
-              showEye: false,
               style: AppTextStyles.small,
             ),
             text(' on ${formatDateTime(promise.promisedAt)}'),

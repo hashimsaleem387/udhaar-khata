@@ -9,16 +9,17 @@ import 'settings_controller.dart';
 /// Asks the person to prove who they are; true if they passed.
 typedef Authenticator = Future<bool> Function(String reason);
 
-/// Remembers which amounts are showing, like the eye on the Easypaisa
-/// balance. Every `MaskedAmount` widget listens to this.
+/// Decides whether amounts are showing. Every `MaskedAmount` and
+/// `MaskedText` widget listens to this.
 ///
-/// Each amount has an id, e.g. "total" or "customer:5". Amounts with the
-/// same id show and hide together: a customer's balance and their entries
-/// share "customer:5".
-///
-/// - Hidden by default (when the "Hide amounts" setting is on).
-/// - Tapping an eye shows that id; it hides again after the auto-hide time.
-/// - "Show all" shows everything (also auto-hides).
+/// How it works for the person using the app:
+/// - Amounts start hidden (when the "Hide amounts" setting is on): each
+///   one is a blurred pill with a pretend "Rs 88,888" in it, so not even
+///   the number of digits gives anything away.
+/// - ONE eye in the app bar shows or hides every amount in the app. They
+///   hide again by themselves after the "Hide again after" time.
+/// - Tapping a single hidden amount shows just that one for 3 seconds
+///   (a "peek"), then it fades back.
 /// - Going to the background hides everything at once.
 class PrivacyController extends ChangeNotifier {
   PrivacyController({
@@ -37,17 +38,16 @@ class PrivacyController extends ChangeNotifier {
     settingsChanges: SettingsController.instance,
   );
 
-  /// The id of the "Total Udhaar Outstanding" amounts on the home screen.
+  // Ids say which part of the app an amount belongs to. Since there is
+  // one eye for everything they all show and hide together, but the ids
+  // are kept so a screen could be treated differently later.
   static const String totalId = 'total';
-
-  /// The id of one customer's amounts.
   static String customerId(int id) => 'customer:$id';
-
-  /// The amounts in the Reminders screens (one eye for all of them).
   static const String remindersId = 'reminders';
-
-  /// Every amount on the Analytics tab (one eye for all of them).
   static const String analyticsId = 'analytics';
+
+  /// How long a tapped amount stays visible.
+  static const Duration peekTime = Duration(seconds: 3);
 
   /// Gives the current settings (hide amounts, auto-hide time...).
   final AppSettings Function() readSettings;
@@ -55,95 +55,73 @@ class PrivacyController extends ChangeNotifier {
   /// Asks for the fingerprint/PIN.
   final Authenticator authenticate;
 
-  /// The ids that are showing right now.
-  final Set<String> _revealed = {};
-
-  /// True after "Show all".
+  /// True while the app bar eye is "open".
   bool _allRevealed = false;
 
-  /// One auto-hide timer per id ('*' is the "Show all" timer).
-  final Map<String, Timer> _timers = {};
+  /// Hides everything again after the auto-hide time.
+  Timer? _timer;
+
+  /// Goes up every time everything is hidden (eye closed, timer, app
+  /// went to the background). A peeking amount sees the change and
+  /// hides itself too.
+  int _hideCount = 0;
 
   /// True after the fingerprint/PIN was given once. It is forgotten when
   /// the app goes to the background, so it is asked again next time.
   bool _authPassed = false;
 
   /// False when the "Hide amounts" setting is off: then everything
-  /// always shows and no eye buttons appear.
+  /// always shows and no eye button appears.
   bool get enabled => readSettings().hideAmountsByDefault;
 
+  /// Is the app bar eye open?
   bool get allRevealed => _allRevealed;
 
-  /// Should the amount with this id be shown right now?
-  bool isRevealed(String id) =>
-      !enabled || _allRevealed || _revealed.contains(id);
+  int get hideCount => _hideCount;
 
-  /// What an eye button does: show the amount, or hide it again.
-  /// While "Show all" is on, tapping any eye hides everything.
-  Future<void> toggle(String id) async {
+  /// Should amounts show right now? (A peek is handled by the widget.)
+  bool isRevealed([String? id]) => !enabled || _allRevealed;
+
+  /// The app bar eye: show everything, or hide it again.
+  Future<void> toggleAll() async {
     if (_allRevealed) {
       hideAll();
-    } else if (_revealed.contains(id)) {
-      hide(id);
     } else {
-      await reveal(id);
+      await revealAll();
     }
   }
 
-  /// Shows one id (after the fingerprint/PIN, if that setting is on).
-  /// Returns false if the person didn't pass the check.
-  Future<bool> reveal(String id) async {
-    if (!await _passAuth()) return false;
-    _revealed.add(id);
-    _startTimer(id, () => _revealed.remove(id));
-    notifyListeners();
-    return true;
-  }
-
-  /// Hides one id.
-  void hide(String id) {
-    _revealed.remove(id);
-    _timers.remove(id)?.cancel();
-    notifyListeners();
-  }
-
-  /// "Show all".
+  /// Shows every amount (after the fingerprint/PIN, if that setting is
+  /// on). Returns false if the person didn't pass the check.
   Future<bool> revealAll() async {
     if (!await _passAuth()) return false;
     _allRevealed = true;
-    _startTimer('*', () => _allRevealed = false);
+    _timer?.cancel();
+    final int seconds = readSettings().autoHideSeconds;
+    // 0 = never hide automatically.
+    if (seconds > 0) _timer = Timer(Duration(seconds: seconds), hideAll);
     notifyListeners();
     return true;
   }
 
-  /// "Hide all".
+  /// Hides every amount, including any that are being peeked at.
   void hideAll() {
     _allRevealed = false;
-    _revealed.clear();
-    for (final Timer timer in _timers.values) {
-      timer.cancel();
-    }
-    _timers.clear();
+    _timer?.cancel();
+    _timer = null;
+    _hideCount++;
     notifyListeners();
   }
+
+  /// May one amount be peeked at? Asks for the fingerprint/PIN when that
+  /// setting is on (only once until the app goes to the background).
+  Future<bool> allowPeek() => _passAuth();
 
   /// Called when the app goes to the background: hide everything and
   /// ask for the fingerprint/PIN again next time.
   void onAppHidden() {
     _authPassed = false;
     hideAll();
-  }
-
-  /// Starts (or restarts) the auto-hide timer for one id.
-  void _startTimer(String key, VoidCallback onEnd) {
-    _timers.remove(key)?.cancel();
-    final int seconds = readSettings().autoHideSeconds;
-    if (seconds <= 0) return; // 0 = never hide automatically
-    _timers[key] = Timer(Duration(seconds: seconds), () {
-      _timers.remove(key);
-      onEnd();
-      notifyListeners();
-    });
   }
 
   /// Before sharing a PDF or CSV (they show every amount): asks for the
@@ -158,9 +136,7 @@ class PrivacyController extends ChangeNotifier {
 
   @override
   void dispose() {
-    for (final Timer timer in _timers.values) {
-      timer.cancel();
-    }
+    _timer?.cancel();
     super.dispose();
   }
 }

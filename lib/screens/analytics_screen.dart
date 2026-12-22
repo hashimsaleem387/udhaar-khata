@@ -16,6 +16,7 @@ import '../services/insights_service.dart';
 import '../services/pdf_export.dart';
 import '../services/privacy_controller.dart';
 import '../services/settings_controller.dart';
+import '../widgets/privacy_eye_button.dart';
 import '../widgets/analytics/action_lists_card.dart';
 import '../widgets/analytics/aging_card.dart';
 import '../widgets/analytics/insights_card.dart';
@@ -173,6 +174,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       appBar: AppBar(
         title: const Text('Analytics'),
         actions: [
+          const PrivacyEyeButton(),
           PopupMenuButton<_Export>(
             tooltip: 'Export',
             enabled: _report != null && !_exporting,

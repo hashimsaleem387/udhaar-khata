@@ -122,7 +122,6 @@ class _LedgerEntryTileState extends State<LedgerEntryTile> {
                               MaskedAmount(
                                 amountPaisa: entry.amountPaisa.abs(),
                                 id: widget.privacyId,
-                                showEye: false,
                                 style: AppTextStyles.amount.copyWith(
                                   color: color,
                                 ),
@@ -134,7 +133,6 @@ class _LedgerEntryTileState extends State<LedgerEntryTile> {
                                     : 'Balance ',
                                 amountPaisa: widget.balanceAfterPaisa.abs(),
                                 id: widget.privacyId,
-                                showEye: false,
                                 style: AppTextStyles.small,
                               ),
                             ],
@@ -231,7 +229,6 @@ class _LedgerEntryTileState extends State<LedgerEntryTile> {
                               MaskedAmount(
                                 amountPaisa: item.pricePaisa,
                                 id: widget.privacyId,
-                                showEye: false,
                                 style: AppTextStyles.small,
                               ),
                             ],
