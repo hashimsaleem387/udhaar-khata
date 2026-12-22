@@ -136,17 +136,18 @@ class Customer {
   /// Up to two letters for the avatar: "Zahid Khan" -> "ZK",
   /// "Ali" -> "A", "" -> "?". Works for Urdu names too.
   String get initials {
-    final List<String> words = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return '?';
-    // `runes` reads whole letters, so Urdu letters work too.
-    String firstLetter(String word) => String.fromCharCode(word.runes.first);
-    final String first = firstLetter(words.first);
-    if (words.length == 1) return first.toUpperCase();
-    return (first + firstLetter(words.last)).toUpperCase();
+    // Letters only: "(Rickshaw Wala, Gali 4)" in brackets, numbers and
+    // emoji are skipped, so "Ali Khan (Gali 4)" gives "AK", not "A4".
+    final RegExp letter = RegExp(r"\p{L}", unicode: true);
+    List<String> lettersOf(String text) => [
+      for (final String w in text.trim().split(RegExp(r"\s+")))
+        if (letter.firstMatch(w) case final RegExpMatch m) m[0]!,
+    ];
+    List<String> firsts = lettersOf(name.replaceAll(RegExp(r"\(.*?\)"), " "));
+    if (firsts.isEmpty) firsts = lettersOf(name);
+    if (firsts.isEmpty) return "?";
+    if (firsts.length == 1) return firsts.first.toUpperCase();
+    return (firsts.first + firsts.last).toUpperCase();
   }
 
   /// True when the customer owes nothing.

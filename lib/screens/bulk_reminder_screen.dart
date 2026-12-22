@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/money_format.dart';
@@ -115,7 +115,7 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
   }
 
   int get _minAmountPaisa =>
-      rupeesToPaisa(int.tryParse(_amountController.text.trim()) ?? 0);
+      rupeesToPaisa(wholeRupees(_amountController.text) ?? 0);
 
   /// The customers in the chosen list (or in the ready list, in its
   /// order, leaving out anyone who has paid up since).
@@ -321,7 +321,7 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
                 prefixText: 'Rs ',
               ),
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: const [RupeeInputFormatter()],
               onChanged: (_) => _selectAll(),
             ),
           ],

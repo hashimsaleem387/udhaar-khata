@@ -136,6 +136,8 @@ class _PromiseFormScreenState extends State<PromiseFormScreen> {
               keyboardType: TextInputType.number,
               inputFormatters: [const RupeeInputFormatter()],
               validator: (value) {
+                final String? paisa = rupeeProblem(value);
+                if (paisa != null) return paisa;
                 final int? rupees = int.tryParse(value?.trim() ?? '');
                 if (rupees == null || rupees <= 0) {
                   return 'Amount must be more than 0';

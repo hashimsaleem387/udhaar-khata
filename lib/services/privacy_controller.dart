@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/utils/money_format.dart';
 import '../models/app_settings.dart';
 import 'auth_service.dart';
 import 'settings_controller.dart';
@@ -81,6 +82,12 @@ class PrivacyController extends ChangeNotifier {
 
   /// Should amounts show right now? (A peek is handled by the widget.)
   bool isRevealed([String? id]) => !enabled || _allRevealed;
+
+  /// For short messages ("Udhaar given: Rs 1,200 saved"): the amount with
+  /// [before] in front, or nothing while amounts are hidden, so a
+  /// message never shows what the blur is hiding.
+  String moneyIfShown(int paisa, [String before = " "]) =>
+      isRevealed() ? "$before${formatMoney(paisa)}" : "";
 
   /// The app bar eye: show everything, or hide it again.
   Future<void> toggleAll() async {

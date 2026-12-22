@@ -32,14 +32,16 @@ class CustomerAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Each customer has their own soft colour (from their name).
+    final colors = AppColors.avatar(customer.name);
     final Widget circle = CircleAvatar(
       radius: radius,
-      backgroundColor: AppColors.primaryLight,
+      backgroundColor: colors.background,
       child: Text(
         customer.initials,
         // The letters grow with the circle (two letters need a bit less).
         style: AppTextStyles.bodyBold.copyWith(
-          color: AppColors.primary,
+          color: colors.letters,
           fontSize: radius * (customer.initials.length > 1 ? 0.65 : 0.8),
         ),
       ),

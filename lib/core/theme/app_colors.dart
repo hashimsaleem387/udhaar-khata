@@ -83,6 +83,49 @@ class AppColors {
   /// Grey: owes money, but nothing is due yet.
   static Color get onTrack => _pick(0xFF90A4AE, 0xFF78909C);
 
+  // ---- Avatars ----
+
+  /// Soft colour pairs for the round initials, so customers are easy to
+  /// tell apart: (light background, light-mode letters, dark background,
+  /// dark-mode letters). Teal, indigo, orange, pink, purple, blue, green,
+  /// amber.
+  static const List<(int, int, int, int)> _avatarPalette = [
+    (0xFFE0F2F1, 0xFF00695C, 0xFF1C3A37, 0xFF80CBC4),
+    (0xFFE8EAF6, 0xFF3949AB, 0xFF23284A, 0xFF9FA8DA),
+    (0xFFFFF3E0, 0xFFE65100, 0xFF3E2A14, 0xFFFFB74D),
+    (0xFFFCE4EC, 0xFFAD1457, 0xFF3D1F2B, 0xFFF48FB1),
+    (0xFFF3E5F5, 0xFF6A1B9A, 0xFF33203D, 0xFFCE93D8),
+    (0xFFE3F2FD, 0xFF1565C0, 0xFF17304A, 0xFF90CAF9),
+    (0xFFE8F5E9, 0xFF2E7D32, 0xFF1E3521, 0xFFA5D6A7),
+    (0xFFFFF8E1, 0xFF8D6E00, 0xFF3A3214, 0xFFFFD54F),
+  ];
+
+  /// The avatar colours for a customer, picked from their name, so the
+  /// same person always gets the same colour (on both phones too).
+  static ({Color background, Color letters}) avatar(String name) {
+    int seed = 0;
+    for (final int unit in name.trim().toLowerCase().codeUnits) {
+      seed = (seed * 31 + unit) & 0x7fffffff;
+    }
+    final (int lightBg, int lightFg, int darkBg, int darkFg) =
+        _avatarPalette[seed % _avatarPalette.length];
+    return (
+      background: Color(_dark ? darkBg : lightBg),
+      letters: Color(_dark ? darkFg : lightFg),
+    );
+  }
+
+  /// A soft drop shadow for cards in the light look (none in dark).
+  static List<BoxShadow> get cardShadow => _dark
+      ? const []
+      : const [
+          BoxShadow(
+            color: Color(0x0F0B3B36),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ];
+
   // ---- Gradients ----
 
   /// The big "hero" cards (Home total, a customer's balance): deep teal

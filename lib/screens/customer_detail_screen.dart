@@ -247,7 +247,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${formatMoney(choice.amountPaisa)} written off'),
+          content: Text(
+            'Written off'
+            '${PrivacyController.instance.moneyIfShown(choice.amountPaisa, ": ")}',
+          ),
+          // Closes by itself after a few seconds (with Undo it would
+          // otherwise stay until tapped).
+          persist: false,
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () async {
@@ -373,6 +379,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Entry deleted'),
+        // Closes by itself after a few seconds (with Undo it would
+        // otherwise stay until tapped).
+        persist: false,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () async {
@@ -667,10 +676,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
     if (_customer.isOverLimit && limit != null) {
       facts.add(
+        // The limit hides with the other amounts.
         fact(Icons.warning_amber, [
-          text(
-            'Over the credit limit of ${formatMoney(limit)}',
-            color: AppColors.gave,
+          text('Over the credit limit of ', color: AppColors.gave),
+          MaskedAmount(
+            amountPaisa: limit,
+            id: _privacyId,
+            style: AppTextStyles.small.copyWith(color: AppColors.gave),
           ),
         ], color: AppColors.gave),
       );
@@ -789,13 +801,45 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 ),
               ),
             ),
-            for (final TimelineRow row in day.rows)
-              LedgerEntryTile(
-                entry: row.entry,
-                balanceAfterPaisa: row.balanceAfterPaisa,
-                privacyId: _privacyId,
-                onTap: () => _showEntryActions(row.entry),
+            // The day's entries in one rounded card, with thin lines
+            // between them.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                0,
               ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                  border: AppColors.isDark
+                      ? Border.all(color: AppColors.border)
+                      : null,
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < day.rows.length; i++) ...[
+                          if (i > 0) const Divider(indent: 64),
+                          LedgerEntryTile(
+                            entry: day.rows[i].entry,
+                            balanceAfterPaisa: day.rows[i].balanceAfterPaisa,
+                            privacyId: _privacyId,
+                            onTap: () => _showEntryActions(day.rows[i].entry),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),

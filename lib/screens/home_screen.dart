@@ -17,6 +17,7 @@ import '../widgets/backup_reminder_card.dart';
 import '../widgets/customer_tile.dart';
 import '../widgets/customers_on_udhaar_card.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/home_greeting.dart';
 import '../widgets/quick_add_sheet.dart';
 import '../widgets/search_field.dart';
 import '../widgets/total_outstanding_card.dart';
@@ -208,6 +209,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             sliver: SliverList.list(
               children: [
+                HomeGreeting(
+                  shopName: SettingsController.instance.settings.shopName,
+                  today: now,
+                ),
+                const SizedBox(height: AppSpacing.md),
                 if (_showBackupReminder) ...[
                   BackupReminderCard(
                     lastBackupAt:
@@ -362,15 +368,24 @@ class _HomeScreenState extends State<HomeScreen> {
           itemCount: shown.length,
           itemBuilder: (context, index) {
             final Customer customer = shown[index];
-            return CustomerTile(
-              customer: customer,
-              status: statusOf(
-                customer,
-                now: now,
-                graceDays: graceDays,
-                hasBrokenPromise: _brokenPromiseIds.contains(customer.id),
+            return Padding(
+              // Space around each card.
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.xs,
               ),
-              onTap: () => _openCustomer(customer),
+              child: CustomerTile(
+                customer: customer,
+                status: statusOf(
+                  customer,
+                  now: now,
+                  graceDays: graceDays,
+                  hasBrokenPromise: _brokenPromiseIds.contains(customer.id),
+                ),
+                onTap: () => _openCustomer(customer),
+              ),
             );
           },
         ),

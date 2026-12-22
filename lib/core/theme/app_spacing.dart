@@ -15,4 +15,7 @@ class AppSpacing {
   static const double radiusSm = 10;
   static const double radiusMd = 12;
   static const double radiusLg = 24;
+
+  /// List rows and small cards.
+  static const double radiusCard = 16;
 }

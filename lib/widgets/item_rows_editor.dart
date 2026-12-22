@@ -155,6 +155,9 @@ class ItemRowsEditor extends StatelessWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(name.isEmpty ? 'Item removed' : '"$name" removed'),
+        // Closes by itself after a few seconds (with Undo it would
+        // otherwise stay until tapped).
+        persist: false,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () => controller.undoRemove(row, index),
@@ -227,6 +230,7 @@ class _ItemRow extends StatelessWidget {
 
   String? _checkPrice(String? value) {
     if (row.isBlank) return null;
+    if (rupeeProblem(value) != null) return 'No paisa';
     final int? rupees = int.tryParse((value ?? '').trim());
     return rupees == null || rupees <= 0 ? 'Price?' : null;
   }

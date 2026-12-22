@@ -117,6 +117,8 @@ class HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
+      // Clip: the circles stay inside the rounded corners.
+      clipBehavior: Clip.antiAlias,
       padding: padding,
       decoration: BoxDecoration(
         gradient: AppColors.heroGradient,
@@ -131,7 +133,24 @@ class HeroCard extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      // Two soft see-through circles in the corner, for a bit of depth.
+      // They are painted behind the content and never take any space.
+      child: CustomPaint(painter: const _HeroBubbles(), child: child),
     );
   }
+}
+
+/// Paints two faint white circles near the top-right corner.
+class _HeroBubbles extends CustomPainter {
+  const _HeroBubbles();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()..color = const Color(0x14FFFFFF);
+    canvas.drawCircle(Offset(size.width - 10, -6), 64, paint);
+    canvas.drawCircle(Offset(size.width - 70, size.height + 20), 40, paint);
+  }
+
+  @override
+  bool shouldRepaint(_HeroBubbles old) => false;
 }

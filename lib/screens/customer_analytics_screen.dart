@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -78,7 +78,8 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
           content: Text(
             paisa == null
                 ? 'Credit limit removed'
-                : 'Credit limit set to ${formatMoney(paisa)}',
+                : 'Credit limit set'
+                      '${PrivacyController.instance.moneyIfShown(paisa, " to ")}',
           ),
         ),
       );
@@ -104,9 +105,9 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          inputFormatters: const [RupeeInputFormatter()],
           decoration: const InputDecoration(
-            prefixText: 'Rs ',
+            prefixText: "Rs ",
             helperText: 'Leave empty for no limit',
           ),
         ),
@@ -124,7 +125,7 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
     );
     controller.dispose();
     if (typed == null) return;
-    final int? rupees = int.tryParse(typed);
+    final int? rupees = wholeRupees(typed);
     await _setLimit(
       rupees == null || rupees == 0 ? null : rupeesToPaisa(rupees),
     );

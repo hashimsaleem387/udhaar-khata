@@ -12,6 +12,7 @@ import '../models/customer.dart';
 import '../models/entry_item.dart';
 import '../models/ledger_entry.dart';
 import '../models/promise_draft.dart';
+import '../services/privacy_controller.dart';
 import '../widgets/entry_helpers.dart';
 import '../widgets/item_rows_editor.dart';
 import '../widgets/promise_picker.dart';
@@ -177,6 +178,8 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     if (value == null || value.trim().isEmpty) {
       return 'Please enter an amount';
     }
+    final String? paisa = rupeeProblem(value);
+    if (paisa != null) return paisa;
     final int? amount = int.tryParse(value.trim());
     if (amount == null || amount <= 0) {
       return 'Amount must be more than 0';
@@ -328,8 +331,12 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
           content: Text(
             _isEditing
                 ? 'Entry updated'
-                : '${widget.type.label}: ${formatMoney(amountPaisa)} saved',
+                : '${widget.type.label}'
+                      '${PrivacyController.instance.moneyIfShown(amountPaisa, ": ")} saved',
           ),
+          // Closes by itself after a few seconds (with Undo it would
+          // otherwise stay until tapped).
+          persist: false,
           action: undoable == null
               ? null
               : SnackBarAction(
@@ -375,6 +382,13 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         // The app bar takes the type's colour, so it's obvious which
         // kind of entry you are adding.
         backgroundColor: _color,
+        // Dark text on the lighter dark-mode red/green, white in light mode.
+        foregroundColor: AppColors.onMoney,
+        iconTheme: IconThemeData(color: AppColors.onMoney),
+        actionsIconTheme: IconThemeData(color: AppColors.onMoney),
+        titleTextStyle: Theme.of(
+          context,
+        ).appBarTheme.titleTextStyle?.copyWith(color: AppColors.onMoney),
       ),
       body: Form(
         key: _formKey,

@@ -220,17 +220,26 @@ void main() {
     expect(message, contains('Rs 175,000'));
   });
 
-  test('amount boxes: decimals, commas and long numbers are safe', () {
+  test('amount boxes: paisa are flagged, commas and long numbers are safe', () {
     String clean(String s, [int max = 9]) =>
         RupeeInputFormatter.clean(s, maxDigits: max);
-    expect(clean('12.50'), '12');
+    // The dot stays (so it can never become 1250); the box then says so.
+    expect(clean('12.50'), '12.50');
+    expect(clean('1,25,000.759'), '125000.75');
+    expect(clean('1.2.3'), '1.23');
+    expect(rupeeProblem('12.50'), isNotNull);
+    expect(rupeeProblem('1250'), isNull);
     expect(clean('1,25,000'), '125000');
     expect(clean(' 5 000 '), '5000');
     expect(clean('-500'), '500');
-    expect(clean('Rs 1,200.75'), '1200');
+    expect(clean('Rs 1,200.75'), '1200.75');
     expect(clean('99999999999999999999'), '999999999');
     expect(clean('12345678', 7), '1234567');
-    expect(clean('.5'), '');
+    expect(clean('.5'), '.5');
+    // Boxes without a message keep only the whole rupees.
+    expect(wholeRupees('12.50'), 12);
+    expect(wholeRupees('1250'), 1250);
+    expect(wholeRupees(''), isNull);
   });
 
   test('bad phone numbers give no WhatsApp link (nothing is sent)', () {

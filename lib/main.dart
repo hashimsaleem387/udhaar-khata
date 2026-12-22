@@ -15,6 +15,7 @@ import 'services/screen_security.dart';
 import 'services/settings_controller.dart';
 import 'services/sync/shop_sync.dart';
 import 'widgets/app_lock_gate.dart';
+import 'widgets/phone_width.dart';
 
 /// Lets code without a screen of its own (a tapped notification) open
 /// screens and show messages.
@@ -187,9 +188,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // All colours, fonts and button styles come from AppTheme (light
       // or dark).
       theme: AppTheme.forDark(_dark),
-      // `builder` wraps EVERY screen, so the lock covers the whole app.
-      builder: (context, child) =>
-          AppLockGate(child: child ?? const SizedBox.shrink()),
+      // `builder` wraps EVERY screen: the lock covers the whole app, and on
+      // a wide screen the app keeps a phone width (PhoneWidth).
+      builder: (context, child) => AppLockGate(
+        child: PhoneWidth(child: child ?? const SizedBox.shrink()),
+      ),
       home: const AppShell(),
     );
   }

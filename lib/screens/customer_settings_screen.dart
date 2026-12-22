@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/money_format.dart';
@@ -164,8 +165,8 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
                 prefixText: 'Rs ',
               ),
               keyboardType: TextInputType.number,
-              inputFormatters: [...digits, LengthLimitingTextInputFormatter(9)],
-              validator: _between(1, 999999999),
+              inputFormatters: const [RupeeInputFormatter()],
+              validator: (v) => rupeeProblem(v) ?? _between(1, 999999999)(v),
             ),
             const SizedBox(height: AppSpacing.md),
             SwitchListTile(

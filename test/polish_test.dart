@@ -9,6 +9,7 @@ import 'package:udhaar_khata/services/privacy_controller.dart';
 import 'package:udhaar_khata/widgets/customer_avatar.dart';
 import 'package:udhaar_khata/widgets/empty_state.dart';
 import 'package:udhaar_khata/widgets/masked_amount.dart';
+import 'package:udhaar_khata/widgets/phone_width.dart';
 import 'package:udhaar_khata/widgets/saved_check.dart';
 import 'package:udhaar_khata/widgets/total_outstanding_card.dart';
 
@@ -108,6 +109,39 @@ void main() {
     // Hidden by default: the real numbers are not on screen.
     expect(find.textContaining('1,000'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a wide screen the app keeps a phone width', (tester) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late double seenWidth;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => PhoneWidth(child: child!),
+        home: Builder(
+          builder: (context) {
+            seenWidth = MediaQuery.sizeOf(context).width;
+            return const Scaffold(body: Text('hi'));
+          },
+        ),
+      ),
+    );
+    expect(seenWidth, PhoneWidth.maxWidth);
+    expect(tester.getSize(find.byType(Scaffold)).width, PhoneWidth.maxWidth);
+  });
+
+  testWidgets('on a phone the width is left alone', (tester) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => PhoneWidth(child: child!),
+        home: const Scaffold(body: Text('hi')),
+      ),
+    );
+    expect(tester.getSize(find.byType(Scaffold)).width, 360);
   });
 
   testWidgets('the avatar flies to the next screen without errors', (

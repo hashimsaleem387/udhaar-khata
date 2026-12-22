@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../core/utils/rupee_input.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/money_format.dart';
+import '../core/utils/rupee_input.dart';
 import '../services/bad_debt.dart';
+import '../services/privacy_controller.dart';
+import 'masked_text.dart';
 
 /// What the person chose in the bad-debt dialog.
 class BadDebtChoice {
@@ -88,8 +90,10 @@ class _BadDebtDialogState extends State<_BadDebtDialog> {
                     RadioListTile<bool>(
                       contentPadding: EdgeInsets.zero,
                       value: true,
-                      title: Text(
+                      // The balance blurs like every other amount.
+                      title: MaskedText(
                         'Whole balance (${formatMoney(widget.balancePaisa)})',
+                        id: PrivacyController.totalId,
                       ),
                     ),
                     const RadioListTile<bool>(

@@ -1,3 +1,4 @@
+import '../core/utils/rupee_input.dart';
 import '../core/utils/money_format.dart';
 import '../models/ledger_entry.dart';
 
@@ -7,6 +8,8 @@ import '../models/ledger_entry.dart';
 
 /// Error for a part amount, or null when it is fine.
 String? validateWriteOffRupees(String text, int balancePaisa) {
+  final String? paisa = rupeeProblem(text);
+  if (paisa != null) return paisa;
   final int? rupees = int.tryParse(text.trim());
   if (rupees == null || rupees <= 0) return 'Enter an amount more than 0';
   if (rupeesToPaisa(rupees) > balancePaisa) {

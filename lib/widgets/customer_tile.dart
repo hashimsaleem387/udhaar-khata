@@ -60,80 +60,96 @@ class CustomerTile extends StatelessWidget {
         'last entry ${formatRelativeDay(lastActivity, DateTime.now())}',
     ].join(' · ');
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm + 2,
-        ),
-        child: Row(
-          children: [
-            // The status dot sits on the bottom-right corner of the avatar.
-            Stack(
-              clipBehavior: Clip.none,
+    // A rounded card with a soft shadow (a thin edge in dark mode). The
+    // list adds the space around it.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+        border: AppColors.isDark ? Border.all(color: AppColors.border) : null,
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm + 4,
+            ),
+            child: Row(
               children: [
-                CustomerAvatar(customer: customer, hero: true),
-                Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: StatusDot(status: status),
+                // The status dot sits on the bottom-right corner of the avatar.
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    CustomerAvatar(customer: customer, hero: true),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: StatusDot(status: status),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: AppSpacing.md),
+                // Name and details take the free space; long ones end
+                // with "…" instead of pushing the amount off the screen.
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        customer.name,
+                        style: AppTextStyles.bodyBold,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (details.isNotEmpty)
+                        Text(
+                          details,
+                          style: AppTextStyles.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (showStatusBadge) ...[
+                        const SizedBox(height: 4),
+                        // Wrap = badges go to a new line if there's no room.
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            StatusBadge(status: status),
+                            if (trust != null) TrustBadge(trust: trust!),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                // Shrinks a little on a tiny screen instead of overflowing.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: MaskedAmount(
+                      // `.abs()` hides the minus sign of an advance (-200 -> 200).
+                      amountPaisa: customer.balancePaisa.abs(),
+                      id: PrivacyController.customerId(customer.id!),
+                      // Red when they owe you; green when settled or in advance.
+                      style: AppTextStyles.amount.copyWith(
+                        color: customer.owesMoney
+                            ? AppColors.gave
+                            : AppColors.got,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(width: AppSpacing.md),
-            // Name and details take the free space; long ones end
-            // with "…" instead of pushing the amount off the screen.
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    customer.name,
-                    style: AppTextStyles.bodyBold,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (details.isNotEmpty)
-                    Text(
-                      details,
-                      style: AppTextStyles.small,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (showStatusBadge) ...[
-                    const SizedBox(height: 4),
-                    // Wrap = badges go to a new line if there's no room.
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        StatusBadge(status: status),
-                        if (trust != null) TrustBadge(trust: trust!),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            // Shrinks a little on a tiny screen instead of overflowing.
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: MaskedAmount(
-                  // `.abs()` hides the minus sign of an advance (-200 -> 200).
-                  amountPaisa: customer.balancePaisa.abs(),
-                  id: PrivacyController.customerId(customer.id!),
-                  // Red when they owe you; green when settled or in advance.
-                  style: AppTextStyles.amount.copyWith(
-                    color: customer.owesMoney ? AppColors.gave : AppColors.got,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

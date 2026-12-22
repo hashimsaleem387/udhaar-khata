@@ -362,7 +362,10 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
   Widget _buildSwipeRow(Customer customer, DateTime now, int graceDays) {
     Widget swipeBackground(Color color, IconData icon, String text, bool left) {
       return Container(
-        color: color,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+        ),
         alignment: left ? Alignment.centerLeft : Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         child: Row(
@@ -392,27 +395,43 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
       onTap: () => _openCustomer(customer),
     );
 
-    // No phone = nothing to swipe to.
-    if (customer.phone == null) return tile;
-
-    return Dismissible(
-      key: ValueKey('customer-${customer.id}'),
-      background: swipeBackground(AppColors.primary, Icons.call, 'Call', true),
-      secondaryBackground: swipeBackground(
-        AppColors.got,
-        Icons.notifications_active_outlined,
-        'Remind',
-        false,
+    // Space around each card.
+    Widget spaced(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
       ),
-      confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          await callCustomer(context, customer);
-        } else {
-          await _chooseReminder(customer);
-        }
-        return false; // Keep the row.
-      },
-      child: tile,
+      child: child,
+    );
+
+    // No phone = nothing to swipe to.
+    if (customer.phone == null) return spaced(tile);
+
+    return spaced(
+      Dismissible(
+        key: ValueKey('customer-${customer.id}'),
+        background: swipeBackground(
+          AppColors.primary,
+          Icons.call,
+          'Call',
+          true,
+        ),
+        secondaryBackground: swipeBackground(
+          AppColors.got,
+          Icons.notifications_active_outlined,
+          'Remind',
+          false,
+        ),
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            await callCustomer(context, customer);
+          } else {
+            await _chooseReminder(customer);
+          }
+          return false; // Keep the row.
+        },
+        child: tile,
+      ),
     );
   }
 }

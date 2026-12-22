@@ -43,9 +43,12 @@ Future<void> showQuickAdd(BuildContext context) async {
   messenger.showSnackBar(
     SnackBar(
       content: Text(
-        '${customer.name}: ${saved.entry.type.label} '
-        '${formatMoney(saved.entry.amountPaisa)} saved',
+        '${customer.name}: ${saved.entry.type.label}'
+        '${PrivacyController.instance.moneyIfShown(saved.entry.amountPaisa)} saved',
       ),
+      // Closes by itself after a few seconds (with Undo it would
+      // otherwise stay until tapped).
+      persist: false,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () async {

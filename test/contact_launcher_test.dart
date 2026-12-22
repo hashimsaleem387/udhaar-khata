@@ -43,6 +43,17 @@ void main() {
       expect(named('زاہد خان').initials, 'زخ');
       expect(named('').initials, '?');
     });
+
+    test('brackets, numbers and emoji are skipped', () {
+      expect(
+        named('Muhammad Abdul Rehman Qureshi (Rickshaw Wala, Gali 4)').initials,
+        'MQ',
+      );
+      expect(named('Ali Khan 2').initials, 'AK');
+      expect(named('Ali 🛺 Bhai').initials, 'AB');
+      expect(named('(Rickshaw Wala)').initials, 'RW');
+      expect(named('1234').initials, '?');
+    });
   });
 
   group('time helpers', () {
