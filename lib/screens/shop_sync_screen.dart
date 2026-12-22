@@ -7,6 +7,7 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../data/sync_store.dart';
+import '../services/file_share.dart';
 import '../services/settings_controller.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/confirm_dialog.dart';
@@ -38,7 +39,15 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
   }
 
   void _refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // A one-time message from sync ("the owner said no", "you are in").
+    final String? notice = _sync.takeNotice();
+    if (notice != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(notice)));
+    }
   }
 
   /// Runs a step with a spinner, and shows any problem in plain words.
@@ -48,9 +57,9 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
       await job();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_friendly(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_friendly(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -64,7 +73,8 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
           'offline too.';
     }
     if (text.contains('permission-denied')) {
-      return 'Not allowed. Check the join code and try again.';
+      return 'Not allowed. Check the join code, or ask the owner to try '
+          'again.';
     }
     return 'Something went wrong: $text';
   }
@@ -109,6 +119,44 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
     await _run(() => _sync.joinShop(code, keepLocal: keepLocal));
   }
 
+  /// Owner: let someone in, after checking it really is your brother.
+  Future<void> _approve(JoinRequest request) async {
+    final bool ok = await showConfirmDialog(
+      context,
+      title: 'Let ${request.name} in?',
+      message:
+          '${request.email ?? request.name} will see and change the whole '
+          'khata. Only allow your brother or someone you trust.',
+      confirmText: 'Allow',
+    );
+    if (ok) await _run(() => _sync.approve(request));
+  }
+
+  Future<void> _remove(ShopMember member) async {
+    final bool ok = await showConfirmDialog(
+      context,
+      title: 'Remove ${member.name}?',
+      message:
+          '${member.name} will no longer see or change the khata. Entries '
+          'already made stay, with their name.',
+      confirmText: 'Remove',
+      isDanger: true,
+    );
+    if (ok) await _run(() => _sync.removeMember(member.uid));
+  }
+
+  /// Shares the backup saved before the first upload (e.g. to Drive).
+  Future<void> _shareFirstBackup() async {
+    final Uint8List? bytes = await SyncStore.instance.firstUploadBackup();
+    if (bytes == null) return;
+    await shareFile(
+      bytes,
+      fileName: SyncStore.backupJsonName,
+      mimeType: 'application/json',
+      text: 'Udhaar Khata backup (before the first upload)',
+    );
+  }
+
   Future<String?> _askCode() {
     final TextEditingController controller = TextEditingController();
     return showDialog<String>(
@@ -124,7 +172,8 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
           textAlign: TextAlign.center,
           decoration: const InputDecoration(
             hintText: 'ABC123',
-            helperText: 'The code is on the other phone: Settings → Shop & sync',
+            helperText:
+                'The code is on the other phone: Settings → Shop & sync',
             helperMaxLines: 2,
             counterText: '',
           ),
@@ -216,7 +265,10 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shop & sync'),
-        actions: const [SyncStatusIcon(), SizedBox(width: AppSpacing.sm)],
+        actions: const [
+          SyncStatusIcon(),
+          SizedBox(width: AppSpacing.sm),
+        ],
       ),
       body: Stack(
         children: [
@@ -254,12 +306,29 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
   ];
 
   List<Widget> _noShopView() => [
+    if (_sync.waitingForApproval) ...[
+      const _InfoCard(
+        icon: Icons.hourglass_top,
+        title: 'Waiting for the owner',
+        text:
+            'Your request was sent. On the owner\'s phone: Settings → Shop & '
+            'sync → Allow. This phone joins by itself as soon as it is '
+            'allowed (even if you close the app).',
+      ),
+      const SizedBox(height: AppSpacing.md),
+      TextButton(
+        onPressed: _busy ? null : () => _run(_sync.cancelJoin),
+        child: const Text('Cancel request'),
+      ),
+      const SizedBox(height: AppSpacing.lg),
+    ],
     _InfoCard(
       icon: Icons.verified_user_outlined,
       title: 'Signed in as ${_sync.user?.email ?? ''}',
       text:
-          'First phone: create the shop. Your khata is uploaded and you get '
-          'a join code.\nSecond phone: join with that code.',
+          'First phone (owner): create the shop. A backup is saved on the '
+          'phone, then your khata is uploaded and you get a join code.\n'
+          'Second phone: join with that code; the owner then taps Allow.',
     ),
     const SizedBox(height: AppSpacing.lg),
     FilledButton.icon(
@@ -301,7 +370,45 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
           ),
         ),
       ),
-      if (code != null) ...[
+      // Owner: people asking to join.
+      for (final JoinRequest request in _sync.joinRequests) ...[
+        const SizedBox(height: AppSpacing.md),
+        Card(
+          color: AppColors.primaryLight,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${request.name} wants to join',
+                  style: AppTextStyles.bodyBold,
+                ),
+                if (request.email != null)
+                  Text(request.email!, style: AppTextStyles.small),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    FilledButton(
+                      onPressed: _busy ? null : () => _approve(request),
+                      child: const Text('Allow'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() => _sync.refuse(request)),
+                      child: const Text('Refuse'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      if (code != null && _sync.isOwner) ...[
         const SizedBox(height: AppSpacing.md),
         Card(
           child: Padding(
@@ -318,7 +425,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   'On your brother\'s phone: Settings → Shop & sync → Sign '
-                  'in → Join with a code.',
+                  'in → Join with a code. Then tap Allow here.',
                   style: AppTextStyles.small,
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -385,10 +492,38 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                         icon: const Icon(Icons.edit_outlined),
                         onPressed: _rename,
                       )
+                    : _sync.isOwner
+                    ? IconButton(
+                        tooltip: 'Remove from shop',
+                        icon: const Icon(Icons.person_remove_outlined),
+                        onPressed: _busy ? null : () => _remove(member),
+                      )
                     : null,
               ),
           ],
         ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      FutureBuilder<DateTime?>(
+        future: SyncStore.instance.firstUploadBackupAt(),
+        builder: (context, snap) {
+          final DateTime? at = snap.data;
+          if (at == null) return const SizedBox.shrink();
+          return Card(
+            child: ListTile(
+              leading: Icon(Icons.save_outlined, color: AppColors.primary),
+              title: const Text('Backup before the first upload'),
+              subtitle: Text(
+                'Saved on this phone · ${formatDate(at)} ${formatTime(at)}',
+              ),
+              trailing: IconButton(
+                tooltip: 'Share the backup',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: _shareFirstBackup,
+              ),
+            ),
+          );
+        },
       ),
       const SizedBox(height: AppSpacing.lg),
       OutlinedButton.icon(
@@ -409,7 +544,11 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
   String _statusText(DateTime? last) {
     switch (_sync.status) {
       case SyncStatus.pending:
-        return 'Saved on this phone. Will sync when the internet is on.';
+        final int n = _sync.waitingCount;
+        return n > 0
+            ? '$n ${n == 1 ? 'change' : 'changes'} saved on this phone, '
+                  'sending when the internet is on.'
+            : 'Saved on this phone. Will sync when the internet is on.';
       case SyncStatus.error:
         return 'Sync problem: ${_sync.lastError ?? 'unknown'}';
       case SyncStatus.synced:
@@ -426,7 +565,11 @@ class _InfoCard extends StatelessWidget {
   final String title;
   final String text;
 
-  const _InfoCard({required this.icon, required this.title, required this.text});
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
 
   @override
   Widget build(BuildContext context) {

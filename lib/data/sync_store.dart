@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -123,7 +124,6 @@ class SyncStore {
               localId!,
               at: at,
               author: actor,
-              uploaded: inShop,
             );
             if (write != null && inShop) writes.add(write);
           case 'customer':
@@ -161,7 +161,6 @@ class SyncStore {
     int entryId, {
     required String at,
     required String? author,
-    required bool uploaded,
   }) async {
     final Map<String, Object?>? row = await _first(
       txn,
@@ -201,7 +200,8 @@ class SyncStore {
       'at': versionAt,
       'data': dataJson,
       'prev_version_uid': last?['version_uid'],
-      'uploaded': uploaded ? 1 : 0,
+      // Only marked "uploaded" once the cloud has confirmed it.
+      'uploaded': 0,
     };
     await txn.insert('entry_versions', version);
     await txn.update(
@@ -228,26 +228,20 @@ class SyncStore {
     };
   }
 
-  CloudWrite _versionWrite(Map<String, Object?> v) => CloudWrite(
-    CloudCollections.entryVersions,
-    v['version_uid'] as String,
-    {
-      'entry_uid': v['entry_uid'],
-      'customer_uid': v['customer_uid'],
-      'author_uid': v['author_uid'],
-      'at': v['at'],
-      'data': jsonDecode(v['data'] as String),
-      'prev_version_uid': v['prev_version_uid'],
-    },
-  );
+  CloudWrite _versionWrite(Map<String, Object?> v) =>
+      CloudWrite(CloudCollections.entryVersions, v['version_uid'] as String, {
+        'entry_uid': v['entry_uid'],
+        'customer_uid': v['customer_uid'],
+        'author_uid': v['author_uid'],
+        'at': v['at'],
+        'data': jsonDecode(v['data'] as String),
+        'prev_version_uid': v['prev_version_uid'],
+      });
 
   Future<CloudWrite?> _customerWrite(DatabaseExecutor txn, int id) async {
-    final Map<String, Object?>? row = await _first(
-      txn,
-      'customers',
-      'id = ?',
-      [id],
-    );
+    final Map<String, Object?>? row = await _first(txn, 'customers', 'id = ?', [
+      id,
+    ]);
     if (row == null) return null;
     return CloudWrite(CloudCollections.customers, row['uid'] as String, {
       for (final String column in syncedCustomerColumns) column: row[column],
@@ -278,16 +272,24 @@ class SyncStore {
     });
   }
 
-  // --------------------------------------------------- first upload
+  // ------------------------------------------- uploading safely
 
-  /// Everything on this phone, to send once when the shop is created or
-  /// joined. Rows made before sign-in are stamped as made by `me`.
-  Future<List<CloudWrite>> everythingForUpload(String me) async {
+  /// Everything of MINE that the cloud has not confirmed yet: used for
+  /// the first upload and again at every start, so an upload that was
+  /// cut off (app closed, phone off) simply continues. Every document
+  /// has a fixed id, so sending one twice never makes a duplicate.
+  ///
+  /// Rows made before signing in are stamped as made by `me` first.
+  /// Changes made by the other phone are never sent back: they are
+  /// already in the cloud (and the rules only accept my own name).
+  Future<List<CloudWrite>> unsentWrites(String me) async {
     final Database db = await _db.database;
     // Make the versions that are still waiting first.
     await drainOutbox(inShop: false);
+    final String? confirmedUpTo = await meta(confirmedUpToKey);
     final List<CloudWrite> writes = [];
     await db.transaction((txn) async {
+      await _setApplying(txn, true); // stamping is not a new change
       for (final String table in ['customers', 'ledger_entries']) {
         await txn.rawUpdate(
           'UPDATE $table SET created_by = COALESCE(created_by, ?), '
@@ -303,9 +305,24 @@ class SyncStore {
         'UPDATE entry_versions SET author_uid = COALESCE(author_uid, ?)',
         [me],
       );
+      // Rows from before sync existed have no "changed at" time yet: use
+      // the time they were made (the cloud compares these times).
+      for (final String table in ['customers', 'payment_promises']) {
+        await txn.rawUpdate(
+          'UPDATE $table SET updated_at = created_at WHERE updated_at IS NULL',
+        );
+      }
+      await _setApplying(txn, false);
+
+      // Customers and promises I changed after the last confirmed one.
+      final String newer = confirmedUpTo == null ? '' : ' AND updated_at > ?';
+      final List<Object?> args = [me, ?confirmedUpTo];
       for (final Map<String, Object?> row in await txn.query(
         'customers',
         columns: ['id'],
+        where: 'updated_by = ?$newer',
+        whereArgs: args,
+        orderBy: 'id',
       )) {
         final CloudWrite? write = await _customerWrite(txn, row['id'] as int);
         if (write != null) writes.add(write);
@@ -313,21 +330,89 @@ class SyncStore {
       for (final Map<String, Object?> row in await txn.query(
         'payment_promises',
         columns: ['id'],
+        where: 'updated_by = ?$newer',
+        whereArgs: args,
+        orderBy: 'id',
       )) {
         final CloudWrite? write = await _promiseWrite(txn, row['id'] as int);
         if (write != null) writes.add(write);
       }
+      // Entry versions: each one is kept until the cloud confirms it.
       for (final Map<String, Object?> row in await txn.query(
         'entry_versions',
-        where: 'uploaded = 0',
-        orderBy: 'at',
+        where: 'uploaded = 0 AND author_uid = ?',
+        whereArgs: [me],
+        orderBy: 'at, version_uid',
       )) {
         writes.add(_versionWrite(row));
       }
-      await txn.update('entry_versions', {'uploaded': 1});
     });
     return writes;
   }
+
+  /// The cloud confirmed these entry versions: never send them again.
+  Future<void> markUploaded(Iterable<String> versionUids) async {
+    final List<String> ids = versionUids.toList();
+    if (ids.isEmpty) return;
+    final Database db = await _db.database;
+    await db.update(
+      'entry_versions',
+      {'uploaded': 1},
+      where: 'version_uid IN (${List.filled(ids.length, '?').join(', ')})',
+      whereArgs: ids,
+    );
+  }
+
+  /// Every customer / promise change of mine up to this time (their
+  /// `updated_at`) is confirmed by the cloud.
+  static const String confirmedUpToKey = 'confirmedUpTo';
+
+  Future<void> confirmUpTo(String updatedAt) async {
+    final String? old = await meta(confirmedUpToKey);
+    if (old == null || updatedAt.compareTo(old) > 0) {
+      await setMeta(confirmedUpToKey, updatedAt);
+    }
+  }
+
+  /// After leaving a shop: nothing counts as sent any more, so joining a
+  /// shop later sends everything again (safe: no duplicates).
+  Future<void> forgetUploads() async {
+    final Database db = await _db.database;
+    await db.update('entry_versions', {'uploaded': 0});
+    await setMeta(confirmedUpToKey, null);
+  }
+
+  // ------------------------------------------------ backup before upload
+
+  /// File names of the copy saved before the first upload.
+  static const String backupJsonName = 'udhaar_khata_before_first_upload.json';
+  static const String backupDbName = 'udhaar_khata_before_first_upload.db';
+
+  /// Saves a full backup (the normal backup file AND a copy of the
+  /// database) in the app's own storage before anything is uploaded.
+  /// Done only once: later uploads don't overwrite it.
+  Future<void> backupBeforeFirstUpload(String json, {DateTime? now}) async {
+    if (await meta('firstUploadBackupAt') != null) return;
+    await _db.writeFileNextToDatabase(
+      backupJsonName,
+      Uint8List.fromList(utf8.encode(json)),
+    );
+    await _db.saveCopyAs(backupDbName);
+    await setMeta(
+      'firstUploadBackupAt',
+      (now ?? DateTime.now()).toIso8601String(),
+    );
+  }
+
+  /// When the backup before the first upload was saved (null = never).
+  Future<DateTime?> firstUploadBackupAt() async {
+    final String? at = await meta('firstUploadBackupAt');
+    return at == null ? null : DateTime.tryParse(at);
+  }
+
+  /// That backup file (to share it), or null.
+  Future<Uint8List?> firstUploadBackup() =>
+      _db.readFileNextToDatabase(backupJsonName);
 
   /// How many customers and entries are on this phone.
   Future<int> localCustomerCount() async {
@@ -455,9 +540,7 @@ class SyncStore {
     String versionUid,
     Map<String, Object?> doc,
   ) async {
-    if (await _first(txn, 'entry_versions', 'version_uid = ?', [
-          versionUid,
-        ]) !=
+    if (await _first(txn, 'entry_versions', 'version_uid = ?', [versionUid]) !=
         null) {
       return null; // already here
     }
@@ -527,7 +610,9 @@ class SyncStore {
       );
       // An entry moved to another customer: refresh the old one too.
       final int oldCustomer = existing['customer_id'] as int;
-      if (oldCustomer != customerId) await refreshCustomerCache(txn, oldCustomer);
+      if (oldCustomer != customerId) {
+        await refreshCustomerCache(txn, oldCustomer);
+      }
     }
     return customerId;
   }
@@ -644,13 +729,9 @@ class SyncStore {
   Future<Map<String, Object?>?> _latestVersion(
     DatabaseExecutor txn,
     String entryUid,
-  ) => _first(
-    txn,
-    'entry_versions',
-    'entry_uid = ?',
-    [entryUid],
-    orderBy: 'at DESC, version_uid DESC',
-  );
+  ) => _first(txn, 'entry_versions', 'entry_uid = ?', [
+    entryUid,
+  ], orderBy: 'at DESC, version_uid DESC');
 
   Future<String?> _uidOf(DatabaseExecutor txn, String table, int id) async =>
       (await _first(txn, table, 'id = ?', [id]))?['uid'] as String?;

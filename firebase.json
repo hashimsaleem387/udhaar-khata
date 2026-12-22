@@ -3,22 +3,36 @@
     "platforms": {
       "android": {
         "default": {
-          "projectId": "kohasar-mart",
-          "appId": "1:755824476346:android:59c4577a978bf463bd8283",
+          "projectId": "udhaar-khata-22658",
+          "appId": "1:178787628606:android:2666bf9bc4e8465dc7036f",
           "fileOutput": "android/app/google-services.json"
         }
       },
       "dart": {
         "lib/firebase_options.dart": {
-          "projectId": "kohasar-mart",
+          "projectId": "udhaar-khata-22658",
           "configurations": {
-            "android": "1:755824476346:android:59c4577a978bf463bd8283"
+            "android": "1:178787628606:android:2666bf9bc4e8465dc7036f",
+            "web": "1:178787628606:web:a14d9a60628d80dac7036f"
           }
         }
       }
     }
   },
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
   }
 }

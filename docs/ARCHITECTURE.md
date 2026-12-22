@@ -172,11 +172,30 @@ works offline. Firestore is the shared copy in the middle.
   versions are kept and the later one is what the khata shows. Tap an entry
   to see its history (`widgets/entry_details_sheet.dart`).
 - **Balances are never synced**: each phone works them out from the entries.
-- **Customers and promises** are plain documents: the newest change wins.
-- **Joining**: Settings → Shop & sync. The first phone creates the shop and
-  uploads its khata; the second phone joins with the 6-letter code.
-- **Security**: `firestore.rules`. Only shop members can read or write,
-  and entry versions can never be changed or deleted.
+- **Customers and promises** are plain documents: the newest change
+  (`updated_at`) wins. The rules refuse an older edit that arrives late,
+  so the cloud always holds the newest one too.
+- **Firebase project**: `udhaar-khata-22658` (free Spark plan, no Cloud
+  Functions). Config: `lib/firebase_options.dart`,
+  `android/app/google-services.json`, `.firebaserc`.
+- **Joining**: Settings → Shop & sync. The owner's phone creates the shop
+  (a backup is saved on the phone first, then its khata is uploaded) and
+  shows a 6-letter code. The second phone enters the code, which only
+  *asks* to join; the owner taps **Allow**. Only the owner can add or
+  remove members.
+- **Safe upload**: nothing counts as sent until the cloud confirms it
+  (`entry_versions.uploaded`, and `sync_meta.confirmedUpTo` for customers
+  and promises). At every start the unconfirmed part is sent again;
+  documents have fixed ids, so this never makes duplicates.
+- **Who did it**: every customer/promise has `created_by` / `updated_by`
+  and every entry version `author_uid`; the rules require these to be
+  the signed-in person. Shown as "added by you" / "by Ali".
+- **Security**: `firestore.rules`, tested on the emulator in
+  `firestore_tests/` (`cd firestore_tests && npm install && npm test`).
+  Members only; history is append-only; nothing is ever deleted (customers
+  get `deleted: true`); everything else is refused. Deploy with
+  `firebase deploy --only firestore:rules,firestore:indexes --project
+  udhaar-khata-22658`.
 
 ## Safety rules built into the code
 - Entries are never really deleted. They are hidden, with a reason, and

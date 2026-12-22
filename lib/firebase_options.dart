@@ -17,10 +17,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -53,10 +50,18 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyABaI_rB3sedtj5nmM43XgHMNXhAoDQxVw',
-    appId: '1:755824476346:android:59c4577a978bf463bd8283',
-    messagingSenderId: '755824476346',
-    projectId: 'kohasar-mart',
-    storageBucket: 'kohasar-mart.firebasestorage.app',
+    apiKey: 'AIzaSyCpkA0XLLHL8gbJwjK_ZSsL_xmqdOXTYQs',
+    appId: '1:178787628606:android:2666bf9bc4e8465dc7036f',
+    messagingSenderId: '178787628606',
+    projectId: 'udhaar-khata-22658',
+    storageBucket: 'udhaar-khata-22658.firebasestorage.app',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyCHxBUD4Uk293NZGffa-chiBEuyugcgxtQ',
+    appId: '1:178787628606:web:a14d9a60628d80dac7036f',
+    messagingSenderId: '178787628606',
+    projectId: 'udhaar-khata-22658',
+    authDomain: 'udhaar-khata-22658.firebaseapp.com',
+    storageBucket: 'udhaar-khata-22658.firebasestorage.app',
   );
 }

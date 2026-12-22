@@ -1,26 +1,44 @@
 {
   "project_info": {
-    "project_number": "755824476346",
-    "project_id": "kohasar-mart",
-    "storage_bucket": "kohasar-mart.firebasestorage.app"
+    "project_number": "178787628606",
+    "project_id": "udhaar-khata-22658",
+    "storage_bucket": "udhaar-khata-22658.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:755824476346:android:59c4577a978bf463bd8283",
+        "mobilesdk_app_id": "1:178787628606:android:2666bf9bc4e8465dc7036f",
         "android_client_info": {
           "package_name": "com.hashim.udhaar_khata"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "178787628606-vv6n3vpn3hbfl2gphf6b01t1cmjn7mq9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hashim.udhaar_khata",
+            "certificate_hash": "f14bdfb8d35d577f4b17e1b09019eb97ebf62373"
+          }
+        },
+        {
+          "client_id": "178787628606-f4gbel0ssaogbjn3vhqcah1k0fl6qdt1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyABaI_rB3sedtj5nmM43XgHMNXhAoDQxVw"
+          "current_key": "AIzaSyCpkA0XLLHL8gbJwjK_ZSsL_xmqdOXTYQs"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "178787628606-f4gbel0ssaogbjn3vhqcah1k0fl6qdt1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

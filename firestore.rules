@@ -1,75 +1,193 @@
 rules_version = '2';
 
 // Who may read and write the shared khata.
-//   * Only signed-in people who are MEMBERS of a shop can see its data.
-//   * You become a member by creating the shop, or with its join code.
-//   * Entry versions can only be ADDED: never changed or deleted, so the
-//     history is real proof.
+//
+//   * Only signed-in MEMBERS of a shop can read or write its data.
+//   * Only the shop OWNER can add or remove members. Someone with the
+//     join code can only ASK to join; the owner's phone approves it.
+//   * Every customer, promise and entry version says who wrote it
+//     (created_by / updated_by / author_uid), and that must be the person
+//     who is signed in. created_at never changes.
+//   * Entry history is append-only: a version can never be changed or
+//     deleted. Nothing in the khata is ever deleted: a deleted customer
+//     is only marked `deleted: true`, a deleted entry gets a new version
+//     with `is_deleted = 1`.
+//   * Everything not allowed below is refused.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ------------------------------------------------------- helpers
+
     function signedIn() {
       return request.auth != null;
+    }
+    function me() {
+      return request.auth.uid;
     }
     function shopPath(shopId) {
       return /databases/$(database)/documents/shops/$(shopId);
     }
+    function memberPath(shopId, uid) {
+      return /databases/$(database)/documents/shops/$(shopId)/members/$(uid);
+    }
     function isMember(shopId) {
-      return signedIn() &&
-        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+      return signedIn() && exists(memberPath(shopId, me()));
+    }
+    function isOwner(shopId) {
+      return signedIn() && get(shopPath(shopId)).data.ownerUid == me();
+    }
+    // The document as it will be after this write.
+    function after() {
+      return request.resource.data;
+    }
+    // Which fields this update changes.
+    function changedKeys() {
+      return after().diff(resource.data).affectedKeys();
+    }
+    // A field keeps its old value (or stays missing).
+    function unchanged(field) {
+      return after().get(field, null) == resource.data.get(field, null);
+    }
+    // Every khata document carries the server's time of the write, so
+    // the other phone can ask for "everything newer than ...".
+    function stampedNow() {
+      return after().server_at == request.time;
+    }
+    // Two phones edited the same thing offline: the cloud keeps the
+    // LATER edit, even if the older one arrives last. (Sending the same
+    // edit again is fine.)
+    function notOlder() {
+      return after().get('updated_at', '') >= resource.data.get('updated_at', '');
     }
 
-    // Each person remembers which shop they are in (to rejoin after
-    // reinstalling the app).
+    // ------------------------------------------- each person's own note
+
+    // Which shop I am in (to rejoin after reinstalling the app). Only
+    // for a shop I really am a member of.
     match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow get: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && after().keys().hasOnly(['shopId'])
+        && after().shopId is string
+        && existsAfter(memberPath(after().shopId, me()));
+      allow list, delete: if false;
     }
 
-    // Join code -> shop. Anyone signed in may look up ONE code they
-    // know, but nobody can list all codes.
+    // -------------------------------------------------------- join code
+
+    // Code -> shop. Anyone signed in may look up ONE code they know, but
+    // nobody can list all codes. Only the owner makes the code.
     match /joinCodes/{code} {
       allow get: if signedIn();
-      allow list: if false;
-      allow create: if signedIn() &&
-        getAfter(shopPath(request.resource.data.shopId)).data.ownerUid == request.auth.uid;
-      allow update, delete: if signedIn() &&
-        get(shopPath(resource.data.shopId)).data.ownerUid == request.auth.uid;
+      allow create: if signedIn()
+        && after().keys().hasOnly(['shopId'])
+        && getAfter(shopPath(after().shopId)).data.ownerUid == me()
+        && getAfter(shopPath(after().shopId)).data.joinCode == code;
+      allow delete: if isOwner(resource.data.shopId);
+      allow list, update: if false;
     }
+
+    // ------------------------------------------------------------- shop
 
     match /shops/{shopId} {
       allow get: if isMember(shopId);
-      allow list: if false;
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow update: if isMember(shopId) &&
-        request.resource.data.ownerUid == resource.data.ownerUid;
-      allow delete: if false;
+      allow create: if signedIn()
+        && after().keys().hasOnly(['name', 'ownerUid', 'joinCode', 'createdAt'])
+        && after().ownerUid == me()
+        && after().createdAt == request.time
+        && existsAfter(memberPath(shopId, me()));
+      // Only the owner may rename the shop. Owner, code and date stay.
+      allow update: if isOwner(shopId) && changedKeys().hasOnly(['name']);
+      allow list, delete: if false;
+
+      // ------------------------------------------------------ members
 
       match /members/{uid} {
         allow read: if isMember(shopId);
-        // You can only add YOURSELF: as the owner while creating the
-        // shop, or with the shop's join code.
-        allow create: if signedIn() && request.auth.uid == uid && (
-          getAfter(shopPath(shopId)).data.ownerUid == request.auth.uid ||
-          request.resource.data.joinCode == get(shopPath(shopId)).data.joinCode
-        );
-        allow update: if signedIn() && request.auth.uid == uid;
-        allow delete: if signedIn() && (request.auth.uid == uid ||
-          get(shopPath(shopId)).data.ownerUid == request.auth.uid);
+        // Only the owner adds members: himself while making the shop,
+        // or someone who asked to join (a join request exists).
+        allow create: if signedIn()
+          && getAfter(shopPath(shopId)).data.ownerUid == me()
+          && after().keys().hasOnly(['name', 'email', 'role', 'joinedAt', 'addedBy'])
+          && after().joinedAt == request.time
+          && after().addedBy == me()
+          && (
+            (uid == me() && after().role == 'owner') ||
+            (uid != me() && after().role == 'member'
+              && exists(/databases/$(database)/documents/shops/$(shopId)/joinRequests/$(uid)))
+          );
+        // Each person may change only their own display name.
+        allow update: if signedIn() && me() == uid
+          && changedKeys().hasOnly(['name'])
+          && after().name is string && after().name.size() <= 40;
+        // Only the owner removes members (never himself).
+        allow delete: if isOwner(shopId)
+          && uid != get(shopPath(shopId)).data.ownerUid;
       }
 
+      // ------------------------------------------------ join requests
+
+      // "Please let me in": made by the person who wants to join, with
+      // the right code. Only the owner approves or refuses.
+      match /joinRequests/{uid} {
+        allow get: if signedIn() && (me() == uid || isOwner(shopId));
+        allow list: if isOwner(shopId);
+        allow create, update: if signedIn() && me() == uid
+          && !isMember(shopId)
+          && after().keys().hasOnly(['name', 'email', 'joinCode', 'status', 'at'])
+          && after().status == 'waiting'
+          && after().at == request.time
+          && after().joinCode == get(shopPath(shopId)).data.joinCode;
+        allow update: if isOwner(shopId)
+          && changedKeys().hasOnly(['status'])
+          && after().status in ['approved', 'refused'];
+        allow delete: if false;
+      }
+
+      // ------------------------------------------------------- khata
+
       match /customers/{id} {
-        allow read, create, update: if isMember(shopId);
+        allow read: if isMember(shopId);
+        allow create: if isMember(shopId) && stampedNow()
+          && after().updated_by == me()
+          && (
+            after().get('created_by', null) == me() ||
+            // A customer deleted before it was ever sent: only the mark.
+            (!('created_by' in after()) && after().deleted == true)
+          );
+        allow update: if isMember(shopId) && stampedNow()
+          && after().updated_by == me()
+          && unchanged('created_by')
+          && unchanged('created_at')
+          && notOlder();
         allow delete: if false;
       }
+
       match /promises/{id} {
-        allow read, create, update: if isMember(shopId);
+        allow read: if isMember(shopId);
+        allow create: if isMember(shopId) && stampedNow()
+          && after().updated_by == me()
+          && after().get('created_by', me()) == me();
+        allow update: if isMember(shopId) && stampedNow()
+          && after().updated_by == me()
+          && unchanged('created_by')
+          && unchanged('created_at')
+          && notOlder();
         allow delete: if false;
       }
+
+      // One version of one entry. Never changed, never deleted.
       match /entryVersions/{id} {
-        allow read, create: if isMember(shopId);
-        // Sending the same version again is fine, but its content can
-        // never change.
-        allow update: if isMember(shopId) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['server_at']);
+        allow read: if isMember(shopId);
+        allow create: if isMember(shopId) && stampedNow()
+          && after().author_uid == me()
+          && after().keys().hasAll(['entry_uid', 'customer_uid', 'author_uid', 'at', 'data'])
+          && after().entry_uid is string
+          && after().customer_uid is string;
+        // Sending the SAME version again (after the app was closed while
+        // sending) is fine: only the server time may differ.
+        allow update: if isMember(shopId) && stampedNow()
+          && changedKeys().hasOnly(['server_at']);
         allow delete: if false;
       }
     }

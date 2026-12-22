@@ -88,11 +88,29 @@ class AppDatabase {
     final DatabaseFactory factory = _databaseFactory;
     final String? testPath = pathOverride;
     final String path = testPath ?? await _filePath(fileName);
-    final String target = testPath == null
-        ? await _filePath(name)
-        : join(dirname(testPath), name);
     final Uint8List bytes = await factory.readDatabaseBytes(path);
-    await factory.writeDatabaseBytes(target, bytes);
+    await factory.writeDatabaseBytes(await _siblingPath(name), bytes);
+  }
+
+  /// Saves any file (e.g. a backup) in the app's own storage, next to
+  /// the database. Other apps can't see it, and it stays until the app
+  /// is uninstalled.
+  Future<void> writeFileNextToDatabase(String name, Uint8List bytes) async =>
+      _databaseFactory.writeDatabaseBytes(await _siblingPath(name), bytes);
+
+  /// Reads a file saved by [writeFileNextToDatabase] (null if missing).
+  Future<Uint8List?> readFileNextToDatabase(String name) async {
+    try {
+      return await _databaseFactory.readDatabaseBytes(await _siblingPath(name));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Where a file called `name` goes: the database's own folder.
+  Future<String> _siblingPath(String name) async {
+    final String? testPath = pathOverride;
+    return testPath == null ? _filePath(name) : join(dirname(testPath), name);
   }
 
   /// If the saved database is older than this app version, copies it to
