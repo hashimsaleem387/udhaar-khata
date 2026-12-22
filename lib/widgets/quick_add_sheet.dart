@@ -21,6 +21,8 @@ Future<void> showQuickAdd(BuildContext context) async {
   final Customer? customer = await showCustomerPicker(
     context,
     recentFirst: true,
+    // "+ Add new customer" at the top; then straight to the amount.
+    allowAddNew: true,
     title: 'Quick add: who?',
   );
   if (customer == null || !context.mounted) return;

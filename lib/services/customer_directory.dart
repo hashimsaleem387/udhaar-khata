@@ -91,6 +91,26 @@ class DirectoryContext {
 /// Udhaar more than this many days past its due date counts as high risk.
 const int highRiskOverdueDays = 30;
 
+/// What a search turns into when it is used to add a new customer
+/// ("Add 'Asif' as new customer"): numbers fill the phone box, anything
+/// else fills the name box. Name words get a capital first letter.
+///   "asif butt"     -> name "Asif Butt"
+///   "0300 1234567"  -> phone "0300 1234567"
+({String name, String phone}) newCustomerPrefill(String search) {
+  final String text = search.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (text.isEmpty) return (name: '', phone: '');
+  // Only digits, spaces, + and - (and at least one digit) = a phone.
+  if (RegExp(r'^[0-9+\- ]+$').hasMatch(text) &&
+      text.contains(RegExp('[0-9]'))) {
+    return (name: '', phone: text);
+  }
+  final String name = text
+      .split(' ')
+      .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
+      .join(' ');
+  return (name: name, phone: '');
+}
+
 /// True if the search text matches the customer's name or phone.
 ///
 /// - Capitals and extra spaces don't matter; part of a name works.

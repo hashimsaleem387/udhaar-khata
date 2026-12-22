@@ -17,7 +17,22 @@ class CustomerFormScreen extends StatefulWidget {
   /// The customer to edit, or null to add a new one.
   final Customer? customer;
 
-  const CustomerFormScreen({super.key, this.customer});
+  /// Text to start a NEW customer with, e.g. what was typed in Quick
+  /// add's search ("Add 'Asif' as new customer").
+  final String initialName;
+  final String initialPhone;
+
+  /// When true, a new customer is sent back (instead of `true`), so
+  /// Quick add can go straight on to the amount.
+  final bool returnNewCustomer;
+
+  const CustomerFormScreen({
+    super.key,
+    this.customer,
+    this.initialName = '',
+    this.initialPhone = '',
+    this.returnNewCustomer = false,
+  });
 
   @override
   State<CustomerFormScreen> createState() => _CustomerFormScreenState();
@@ -43,9 +58,11 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
     // When editing, start with the customer's current name and phone.
     // The phone is saved as "+923001234567" but shown as "0300-1234567".
     final String? phone = widget.customer?.phone;
-    _nameController = TextEditingController(text: widget.customer?.name);
+    _nameController = TextEditingController(
+      text: widget.customer?.name ?? widget.initialName,
+    );
     _phoneController = TextEditingController(
-      text: phone == null ? null : PakistaniPhone.display(phone),
+      text: phone == null ? widget.initialPhone : PakistaniPhone.display(phone),
     );
   }
 
@@ -148,9 +165,16 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
       // copyWith keeps everything else (limit, due days, tags...).
       await repo.updateCustomer(old.copyWith(name: name, phone: () => phone));
     } else {
-      await repo.insertCustomer(
+      final int id = await repo.insertCustomer(
         Customer(name: name, phone: phone, createdAt: DateTime.now()),
       );
+      if (widget.returnNewCustomer) {
+        // Send the saved customer back (with its new id).
+        final Customer? saved = await repo.getCustomer(id);
+        if (!mounted) return;
+        Navigator.pop(context, saved);
+        return;
+      }
     }
     if (!mounted) return;
 
