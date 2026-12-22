@@ -4,9 +4,11 @@ import '../core/utils/date_format.dart';
 import '../models/activity_log_entry.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
+import '../models/entry_item.dart';
 import '../models/ledger_entry.dart';
 import '../models/payment_promise.dart';
 import '../services/due_date_calculator.dart';
+import '../services/item_suggestions.dart';
 import 'activity_log_repository.dart';
 import 'app_database.dart';
 import 'auto_reminder_repository.dart';
@@ -48,6 +50,21 @@ class LedgerRepository {
       orderBy: 'created_at DESC, id DESC',
     );
     return rows.map(LedgerEntry.fromMap).toList();
+  }
+
+  /// Every item text written before ("Ghee 2kg"), most used first, for
+  /// the autocomplete in the udhaar form. Only the newest 2,000
+  /// itemized entries are read, so it stays quick in a big khata.
+  Future<List<String>> pastItemTexts() async {
+    final Database db = await _db.database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'ledger_entries',
+      columns: ['items'],
+      where: "items IS NOT NULL AND items != '' AND is_deleted = 0",
+      orderBy: 'created_at DESC, id DESC',
+      limit: 2000,
+    );
+    return rankItemTexts(rows.map((r) => EntryItem.decodeList(r['items'])));
   }
 
   /// Saves a new entry and returns its id.

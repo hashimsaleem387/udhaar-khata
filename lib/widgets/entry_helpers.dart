@@ -4,6 +4,7 @@ import '../data/customer_repository.dart';
 import '../data/promise_repository.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
+import '../models/entry_item.dart';
 import '../models/ledger_entry.dart';
 import '../models/scores.dart';
 import '../services/analytics_loader.dart';
@@ -51,8 +52,9 @@ Future<bool> confirmCreditWarning(
 Future<void> sendReceiptIfWanted(
   Customer customer,
   EntryType type,
-  int amountPaisa,
-) async {
+  int amountPaisa, {
+  List<EntryItem> items = const [],
+}) async {
   final AppSettings settings = SettingsController.instance.settings;
   final String? phone = customer.phone;
   if (!settings.shareReceiptAfterEntry || phone == null) return;
@@ -68,6 +70,7 @@ Future<void> sendReceiptIfWanted(
         amountPaisa: amountPaisa,
         newBalancePaisa: fresh.balancePaisa,
         shopName: settings.shopName,
+        items: items,
       ),
     );
   } catch (error) {

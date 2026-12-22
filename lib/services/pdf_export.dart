@@ -7,6 +7,7 @@ import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
+import '../models/entry_item.dart';
 import '../models/ledger_entry.dart';
 import '../models/scores.dart';
 import 'action_lists.dart';
@@ -79,12 +80,16 @@ List<StatementLine> statementLines(List<LedgerEntry> entries) {
     for (final LedgerEntry e in live)
       () {
         balance += e.signedAmountPaisa;
-        final String? note = e.note;
+        final String note = (e.note ?? '').trim();
         return StatementLine(
           e.createdAt,
-          note == null || note.trim().isEmpty
-              ? e.type.label
-              : '${e.type.label} · ${note.trim()}',
+          [
+            // "Udhaar given · Atta", then each item on its own line:
+            // "  Ghee 2kg  Rs 1,000".
+            [e.type.label, if (note.isNotEmpty) note].join(' · '),
+            for (final EntryItem i in e.items)
+              '  ${i.text}  ${formatMoney(i.pricePaisa)}',
+          ].join('\n'),
           e.increasesDue ? e.amountPaisa : 0,
           e.increasesDue ? 0 : e.amountPaisa,
           balance,

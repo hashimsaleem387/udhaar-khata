@@ -8,12 +8,23 @@ import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
 import '../data/ledger_repository.dart';
 import '../models/customer.dart';
+import '../models/entry_item.dart';
 import '../models/ledger_entry.dart';
 import '../models/promise_draft.dart';
 import '../widgets/entry_helpers.dart';
+import '../widgets/item_rows_editor.dart';
 import '../widgets/promise_picker.dart';
 import '../widgets/reason_dialog.dart';
 import '../widgets/reminder_permissions.dart';
+
+/// How the udhaar amount is entered.
+enum EntryMode {
+  /// One amount box: "Rs 1,200".
+  total,
+
+  /// A list of items with prices; the amount is their total.
+  items,
+}
 
 /// Form to record one "Udhaar given" or "Payment received", or to
 /// change one that was saved before.
@@ -22,6 +33,9 @@ import '../widgets/reminder_permissions.dart';
 /// the colour and what gets saved. Pass `entry` to edit it: saving then
 /// asks for a reason, which goes in the activity log.
 /// When it closes it sends back `true` if something was saved.
+///
+/// Udhaar can be typed two ways (the "Total | Items" switch at the top):
+/// just the total, or item by item ("Ghee 2kg  Rs 1,000").
 class EntryFormScreen extends StatefulWidget {
   /// Whose khata this entry goes into.
   final Customer customer;
@@ -52,12 +66,22 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
+  late final ItemRowsController _items;
+
+  /// Item texts typed before, for the suggestions. Empty until loaded.
+  List<String> _pastItems = const [];
+
+  /// Total or Items. Editing an itemized entry starts on Items.
+  EntryMode _mode = EntryMode.total;
 
   /// The chosen day. Starts as today (or the entry's day when editing).
   DateTime _date = today();
 
   /// Short helper: are we editing (true) or adding (false)?
   bool get _isEditing => widget.entry != null;
+
+  /// Only udhaar can be itemized (a payment is just an amount).
+  bool get _canItemize => widget.type == EntryType.creditGiven;
 
   /// "Customer kab dega?": only for NEW udhaar.
   late PromiseDraft _promise;
@@ -79,6 +103,26 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       _noteController.text = old.note ?? '';
       _date = dateOnly(old.createdAt);
     }
+    _items = ItemRowsController(items: old?.items ?? const []);
+    if (old != null && old.isItemized && _canItemize) _mode = EntryMode.items;
+    // The total at the bottom follows the item prices.
+    _items.addListener(_redraw);
+    _amountController.addListener(_redraw);
+    if (_canItemize) _loadPastItems();
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadPastItems() async {
+    try {
+      final List<String> past = await LedgerRepository.instance.pastItemTexts();
+      if (mounted) setState(() => _pastItems = past);
+    } catch (error) {
+      // Suggestions are extra: the form works without them.
+      debugPrint('Could not load past items: $error');
+    }
   }
 
   /// True while saving, so the button can't be pressed twice.
@@ -92,7 +136,38 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   void dispose() {
     _amountController.dispose();
     _noteController.dispose();
+    _items.dispose();
     super.dispose();
+  }
+
+  /// The amount that will be saved, in paisa (0 if nothing typed yet).
+  int get _amountPaisa => _mode == EntryMode.items
+      ? _items.totalPaisa
+      : rupeesToPaisa(int.tryParse(_amountController.text.trim()) ?? 0);
+
+  /// Switches between Total and Items, carrying over what makes sense:
+  /// the items' total becomes the amount when going back to Total.
+  void _setMode(EntryMode mode) {
+    if (mode == _mode) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (mode == EntryMode.total && _items.totalPaisa > 0) {
+        _amountController.text = (_items.totalPaisa ~/ paisaPerRupee)
+            .toString();
+      }
+      _mode = mode;
+    });
+    if (mode == EntryMode.items) {
+      // Put the cursor in the first empty item box.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final ItemRowData row in _items.rows) {
+          if (row.text.text.trim().isEmpty) {
+            row.textFocus.requestFocus();
+            return;
+          }
+        }
+      });
+    }
   }
 
   /// Error message for the amount field, or null when it is OK.
@@ -129,14 +204,31 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     return DateTime(_date.year, _date.month, _date.day, 12);
   }
 
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
-    // The box takes whole rupees; the database keeps paisa.
-    final int amountPaisa = rupeesToPaisa(
-      int.parse(_amountController.text.trim()),
-    );
+    final bool itemized = _mode == EntryMode.items;
+    final List<EntryItem> items = itemized ? _items.items : const [];
+    if (itemized && items.isEmpty) {
+      _showMessage('Add at least one item with its price');
+      return;
+    }
+    if (itemized && _amountPaisa > rupeesToPaisa(999999999)) {
+      _showMessage('The total is too big');
+      return;
+    }
+    // Items: the amount is their total. Total: the box (whole rupees;
+    // the database keeps paisa).
+    final int amountPaisa = itemized
+        ? EntryItem.totalOf(items)
+        : rupeesToPaisa(int.parse(_amountController.text.trim()));
     final String note = _noteController.text.trim();
 
     // New udhaar for a risky customer: warn first (never block).
@@ -176,6 +268,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
             createdAt: _createdAt,
             // An empty note is saved as "no note" (null).
             note: note.isEmpty ? null : note,
+            items: items,
           ),
           // The promise is for the amount given now.
           promise: _canPromise && _promise.hasPromise
@@ -197,6 +290,8 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                 : amountPaisa,
             createdAt: _createdAt,
             note: () => note.isEmpty ? null : note,
+            // Switched to Total = the old item list is dropped.
+            items: items,
             // A new day = work out the due date again.
             dueDate: dayChanged ? () => null : null,
           ),
@@ -206,7 +301,12 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       // A small buzz: saved.
       HapticFeedback.mediumImpact();
       if (old == null) {
-        await sendReceiptIfWanted(widget.customer, widget.type, amountPaisa);
+        await sendReceiptIfWanted(
+          widget.customer,
+          widget.type,
+          amountPaisa,
+          items: items,
+        );
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -223,9 +323,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       debugPrint('Could not save entry: $error');
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      _showMessage('Could not save. Please try again.');
     }
   }
 
@@ -244,70 +342,154 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.md),
+        // The Save bar is part of the body (not bottomNavigationBar), so
+        // it rides up above the keyboard and is always reachable.
+        child: Column(
           children: [
-            Text(widget.customer.name, style: AppTextStyles.heading),
-            const SizedBox(height: AppSpacing.md),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                children: [
+                  Text(widget.customer.name, style: AppTextStyles.heading),
+                  const SizedBox(height: AppSpacing.md),
+                  if (_canItemize) ...[
+                    SegmentedButton<EntryMode>(
+                      segments: const [
+                        ButtonSegment(
+                          value: EntryMode.total,
+                          label: Text('Total'),
+                          icon: Icon(Icons.payments_outlined),
+                        ),
+                        ButtonSegment(
+                          value: EntryMode.items,
+                          label: Text('Items'),
+                          icon: Icon(Icons.list_alt),
+                        ),
+                      ],
+                      selected: {_mode},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (s) => _setMode(s.first),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (_mode == EntryMode.total)
+                    _amountField()
+                  else
+                    ItemRowsEditor(controller: _items, pastItems: _pastItems),
+                  const SizedBox(height: AppSpacing.md),
 
-            // Amount: numbers only.
-            TextFormField(
-              controller: _amountController,
-              decoration: const InputDecoration(
-                labelText: 'Amount *',
-                prefixText: 'Rs ',
-              ),
-              keyboardType: TextInputType.number,
-              // Blocks anything that isn't a digit (no dots, no minus),
-              // and at most 9 digits (up to Rs 999,999,999).
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(9),
-              ],
-              autofocus: !_isEditing,
-              style: AppTextStyles.amountLarge.copyWith(color: _color),
-              validator: _validateAmount,
-            ),
-            const SizedBox(height: AppSpacing.md),
+                  // Date: tap to open the calendar.
+                  OutlinedButton.icon(
+                    onPressed: _pickDate,
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text('Date: ${formatDate(_date)}'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                      alignment: Alignment.centerLeft,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
 
-            // Date: tap to open the calendar.
-            OutlinedButton.icon(
-              onPressed: _pickDate,
-              icon: const Icon(Icons.calendar_today),
-              label: Text('Date: ${formatDate(_date)}'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(56),
-                alignment: Alignment.centerLeft,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
+                  // Optional note.
+                  TextFormField(
+                    controller: _noteController,
+                    decoration: InputDecoration(
+                      labelText: 'Note (optional)',
+                      hintText: _mode == EntryMode.items
+                          ? 'e.g. Sent with his son'
+                          : 'e.g. Atta 10kg, sugar',
+                    ),
+                    textCapitalization: TextCapitalization.sentences,
+                    maxLength: 100,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
 
-            // Optional note.
-            TextFormField(
-              controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: 'Note (optional)',
-                hintText: 'e.g. Atta 10kg, sugar',
+                  if (_canPromise)
+                    PromisePicker(
+                      value: _promise,
+                      customerHasPhone: widget.customer.phone != null,
+                      onChanged: (draft) => setState(() => _promise = draft),
+                    ),
+                ],
               ),
-              textCapitalization: TextCapitalization.sentences,
-              maxLength: 100,
             ),
-            const SizedBox(height: AppSpacing.md),
-
-            if (_canPromise) ...[
-              PromisePicker(
-                value: _promise,
-                customerHasPhone: widget.customer.phone != null,
-                onChanged: (draft) => setState(() => _promise = draft),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            ElevatedButton(
-              onPressed: _saving ? null : _save,
-              style: ElevatedButton.styleFrom(backgroundColor: _color),
-              child: Text(_isEditing ? 'Save changes' : 'Save'),
-            ),
+            _saveBar(),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _amountField() {
+    return TextFormField(
+      controller: _amountController,
+      decoration: const InputDecoration(
+        labelText: 'Amount *',
+        prefixText: 'Rs ',
+      ),
+      keyboardType: TextInputType.number,
+      // Blocks anything that isn't a digit (no dots, no minus),
+      // and at most 9 digits (up to Rs 999,999,999).
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(9),
+      ],
+      autofocus: !_isEditing,
+      style: AppTextStyles.amountLarge.copyWith(color: _color),
+      validator: _validateAmount,
+    );
+  }
+
+  /// "Total: Rs 1,650   [ Save ]", always at the bottom.
+  Widget _saveBar() {
+    final int itemCount = _items.items.length;
+    return Material(
+      elevation: 8,
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _mode == EntryMode.items
+                          ? 'Total · $itemCount ${itemCount == 1 ? 'item' : 'items'}'
+                          : 'Total',
+                      style: AppTextStyles.small,
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        formatMoney(_amountPaisa),
+                        style: AppTextStyles.amount.copyWith(color: _color),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              ElevatedButton(
+                onPressed: _saving ? null : _save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _color,
+                  minimumSize: const Size(140, 52),
+                ),
+                child: Text(_isEditing ? 'Save changes' : 'Save'),
+              ),
+            ],
+          ),
         ),
       ),
     );

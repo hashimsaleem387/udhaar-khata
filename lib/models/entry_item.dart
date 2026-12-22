@@ -37,9 +37,19 @@ class EntryItem {
     }
   }
 
+  /// The prices added up, in paisa.
+  static int totalOf(List<EntryItem> items) =>
+      items.fold(0, (sum, i) => sum + i.pricePaisa);
+
+  /// Short one-line list: "Ghee 2kg, Sugar 5kg, Eggs 12".
+  static String namesOf(List<EntryItem> items) =>
+      items.map((i) => i.text).join(', ');
+
   @override
   bool operator ==(Object other) =>
-      other is EntryItem && other.text == text && other.pricePaisa == pricePaisa;
+      other is EntryItem &&
+      other.text == text &&
+      other.pricePaisa == pricePaisa;
 
   @override
   int get hashCode => Object.hash(text, pricePaisa);
