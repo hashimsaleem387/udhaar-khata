@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/pakistani_phone.dart';
@@ -59,52 +60,82 @@ class CustomerTile extends StatelessWidget {
         'last entry ${formatRelativeDay(lastActivity, DateTime.now())}',
     ].join(' · ');
 
-    return ListTile(
-      // The status dot sits on the bottom-right corner of the avatar.
-      leading: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          CustomerAvatar(customer: customer),
-          Positioned(right: -2, bottom: -2, child: StatusDot(status: status)),
-        ],
-      ),
-      title: Text(customer.name, style: AppTextStyles.bodyBold),
-      subtitle: _buildSubtitle(details),
-      trailing: MaskedAmount(
-        // `.abs()` hides the minus sign of an advance (-200 -> 200).
-        amountPaisa: customer.balancePaisa.abs(),
-        id: PrivacyController.customerId(customer.id!),
-        // Red when they owe you; green when settled or paid in advance.
-        style: AppTextStyles.amount.copyWith(
-          color: customer.owesMoney ? AppColors.gave : AppColors.got,
-        ),
-      ),
+    return InkWell(
       onTap: onTap,
-    );
-  }
-
-  /// The line(s) under the name: details, and the badge if wanted.
-  Widget? _buildSubtitle(String details) {
-    final Widget? text = details.isEmpty
-        ? null
-        : Text(details, style: AppTextStyles.small);
-    if (!showStatusBadge) return text;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // `?text` = put it in the list only if it is not null.
-        ?text,
-        const SizedBox(height: 4),
-        Row(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 2,
+        ),
+        child: Row(
           children: [
-            StatusBadge(status: status),
-            if (trust != null) ...[
-              const SizedBox(width: 6),
-              TrustBadge(trust: trust!),
-            ],
+            // The status dot sits on the bottom-right corner of the avatar.
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                CustomerAvatar(customer: customer),
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: StatusDot(status: status),
+                ),
+              ],
+            ),
+            const SizedBox(width: AppSpacing.md),
+            // Name and details take the free space; long ones end
+            // with "…" instead of pushing the amount off the screen.
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    customer.name,
+                    style: AppTextStyles.bodyBold,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (details.isNotEmpty)
+                    Text(
+                      details,
+                      style: AppTextStyles.small,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (showStatusBadge) ...[
+                    const SizedBox(height: 4),
+                    // Wrap = badges go to a new line if there's no room.
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        StatusBadge(status: status),
+                        if (trust != null) TrustBadge(trust: trust!),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            // Shrinks a little on a tiny screen instead of overflowing.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: MaskedAmount(
+                  // `.abs()` hides the minus sign of an advance (-200 -> 200).
+                  amountPaisa: customer.balancePaisa.abs(),
+                  id: PrivacyController.customerId(customer.id!),
+                  // Red when they owe you; green when settled or in advance.
+                  style: AppTextStyles.amount.copyWith(
+                    color: customer.owesMoney ? AppColors.gave : AppColors.got,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

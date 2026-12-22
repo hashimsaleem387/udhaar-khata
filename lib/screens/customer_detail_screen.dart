@@ -6,7 +6,6 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
-import '../core/utils/pakistani_phone.dart';
 import '../data/customer_repository.dart';
 import '../data/data_changes.dart';
 import '../data/ledger_repository.dart';
@@ -27,14 +26,12 @@ import '../services/settings_controller.dart';
 import '../widgets/bad_debt_dialog.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/contact_actions.dart';
-import '../widgets/customer_avatar.dart';
+import '../widgets/customer_header.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/entry_details_sheet.dart';
 import '../widgets/ledger_entry_tile.dart';
 import '../widgets/masked_amount.dart';
 import '../widgets/reason_dialog.dart';
-import '../widgets/status_badge.dart';
-import '../widgets/trust_badge.dart';
 import 'customer_analytics_screen.dart';
 import 'customer_form_screen.dart';
 import 'customer_settings_screen.dart';
@@ -539,66 +536,14 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     );
   }
 
-  /// Avatar, name, phone and status on the left; balance on the right.
+  /// Avatar, name, phone, status badges, and the balance.
   Widget _buildNameAndBalance(CustomerStatus status) {
-    final String? phone = _customer.phone;
-
-    // What to say above the amount, and its colour.
-    final String balanceLabel;
-    if (_customer.owesMoney) {
-      balanceLabel = 'You will get';
-    } else if (_customer.hasAdvance) {
-      balanceLabel = 'Advance (you will give)';
-    } else {
-      balanceLabel = 'Settled';
-    }
-    final Color balanceColor = _customer.owesMoney
-        ? AppColors.gave
-        : AppColors.got;
-
-    return Row(
-      children: [
-        CustomerAvatar(customer: _customer, radius: 28),
-        const SizedBox(width: AppSpacing.md),
-        // Name, phone and status take the free space in the middle.
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_customer.name, style: AppTextStyles.heading),
-              if (phone != null)
-                Text(PakistaniPhone.display(phone), style: AppTextStyles.small),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  StatusBadge(status: status),
-                  if (_scores != null) ...[
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: _openAnalytics,
-                      child: TrustBadge(trust: _scores!.trust, showScore: true),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(balanceLabel, style: AppTextStyles.small),
-            // `.abs()` removes the minus sign: an advance of -200
-            // is shown as "Rs 200" with the label "Advance".
-            // This eye also shows/hides every amount in the timeline.
-            MaskedAmount(
-              amountPaisa: _customer.balancePaisa.abs(),
-              id: _privacyId,
-              style: AppTextStyles.amountLarge.copyWith(color: balanceColor),
-            ),
-          ],
-        ),
-      ],
+    return CustomerSummary(
+      customer: _customer,
+      status: status,
+      privacyId: _privacyId,
+      trust: _scores?.trust,
+      onTrustTap: _openAnalytics,
     );
   }
 
@@ -614,18 +559,25 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.sm),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(icon, size: 18, color: color ?? AppColors.textSecondary),
             const SizedBox(width: AppSpacing.sm),
-            ...parts,
+            // Wrap: with big text, the parts go onto a second line
+            // instead of running off the edge.
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: parts,
+              ),
+            ),
           ],
         ),
       );
     }
 
-    Widget text(String words, {Color? color}) => Flexible(
-      child: Text(words, style: AppTextStyles.small.copyWith(color: color)),
-    );
+    Widget text(String words, {Color? color}) =>
+        Text(words, style: AppTextStyles.small.copyWith(color: color));
 
     final List<Widget> facts = [];
     if (_customer.owesMoney && oldest != null) {
@@ -728,33 +680,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   Widget _buildActionRow() {
     final bool hasPhone = _customer.phone != null;
 
-    Widget action(IconData icon, String label, VoidCallback? onPressed) {
-      return Expanded(
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: Column(
-              children: [
-                // Faded when it can't be used (e.g. no phone number).
-                Icon(
-                  icon,
-                  color: onPressed == null
-                      ? AppColors.textSecondary.withValues(alpha: 0.4)
-                      : AppColors.primary,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(label, style: AppTextStyles.small),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    StripAction action(IconData icon, String label, VoidCallback? onPressed) =>
+        StripAction(icon, label, onPressed);
 
-    return Row(
-      children: [
+    return ActionStrip(
+      actions: [
         action(
           Icons.call_outlined,
           'Call',

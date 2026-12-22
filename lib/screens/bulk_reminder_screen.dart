@@ -294,6 +294,8 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
             )
           else
             DropdownButtonFormField<BulkSource>(
+              // Long choices end with "…" instead of running off the screen.
+              isExpanded: true,
               initialValue: _source,
               decoration: const InputDecoration(labelText: 'Who'),
               items: [
@@ -332,6 +334,8 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           DropdownButtonFormField<MessageLanguage?>(
+            // Long choices end with "…" instead of running off the screen.
+            isExpanded: true,
             initialValue: _language,
             decoration: const InputDecoration(labelText: 'Language'),
             items: [
@@ -380,7 +384,14 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
             value: allSelected,
             onChanged: (on) => on == true ? _selectAll() : _selectNone(),
           ),
-          Text('${totals.count} selected · ', style: AppTextStyles.bodyBold),
+          Flexible(
+            child: Text(
+              '${totals.count} selected · ',
+              style: AppTextStyles.bodyBold,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           Expanded(
             child: MaskedAmount(
               amountPaisa: totals.totalPaisa,

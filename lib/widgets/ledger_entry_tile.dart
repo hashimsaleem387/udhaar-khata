@@ -57,66 +57,115 @@ class _LedgerEntryTileState extends State<LedgerEntryTile> {
         : AppColors.got;
     final String? note = entry.note;
 
-    // Time (if known), "edited" if it was changed, and the due date.
+    // Time (if known), "edited" if it was changed, who added it, and
+    // the due date. Each is its own piece, so on a narrow screen a
+    // whole piece moves to the next line ("due 27 Dec 2026" never
+    // breaks in the middle).
     final DateTime? due = entry.dueDate;
-    final String details = [
+    final List<String> details = [
       if (!isUnknownTime(entry.createdAt)) formatTime(entry.createdAt),
       if (entry.editedAt != null) 'edited',
       if (byWho(entry.createdBy).isNotEmpty) 'added ${byWho(entry.createdBy)}',
       if (due != null) 'due ${formatDate(due)}',
-    ].join(' · ');
+    ];
 
-    // The details line, and the note on its own line if there is one.
-    final String subtitle = [
-      if (details.isNotEmpty) details,
-      // `?note` = put it in the list only if it is not null.
-      ?note,
-    ].join('\n');
-
-    return ListTile(
-      // Arrow up = goods/money went out (udhaar).
-      // Arrow down = money came in (payment).
-      leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.12),
-        child: Icon(
-          increases ? Icons.arrow_upward : Icons.arrow_downward,
-          color: color,
-        ),
-      ),
-      title: Text(entry.type.label, style: AppTextStyles.bodyBold),
-      subtitle: subtitle.isEmpty && !entry.isItemized
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (subtitle.isNotEmpty)
-                  Text(subtitle, style: AppTextStyles.small),
-                if (entry.isItemized) _itemsPart(entry.items),
-              ],
-            ),
-      // No eyes here: the eye in the customer's header controls them.
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          MaskedAmount(
-            amountPaisa: entry.amountPaisa.abs(),
-            id: widget.privacyId,
-            showEye: false,
-            style: AppTextStyles.amount.copyWith(color: color),
-          ),
-          MaskedAmount(
-            // An advance shows as "Advance Rs 200".
-            prefix: widget.balanceAfterPaisa < 0 ? 'Advance ' : 'Balance ',
-            amountPaisa: widget.balanceAfterPaisa.abs(),
-            id: widget.privacyId,
-            showEye: false,
-            style: AppTextStyles.small,
-          ),
-        ],
-      ),
+    return InkWell(
       onTap: widget.onTap,
       onLongPress: widget.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 2,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Arrow up = goods/money went out (udhaar).
+            // Arrow down = money came in (payment).
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: color.withValues(alpha: 0.12),
+              child: Icon(
+                increases ? Icons.arrow_upward : Icons.arrow_downward,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // "Udhaar given          Rs 1,200"
+                  //                  Balance Rs 5,600
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          entry.type.label,
+                          style: AppTextStyles.bodyBold,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      // The amounts shrink a little if they don't fit,
+                      // instead of running off the screen.
+                      // No eyes here: the app bar eye controls them.
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topRight,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              MaskedAmount(
+                                amountPaisa: entry.amountPaisa.abs(),
+                                id: widget.privacyId,
+                                showEye: false,
+                                style: AppTextStyles.amount.copyWith(
+                                  color: color,
+                                ),
+                              ),
+                              MaskedAmount(
+                                // An advance shows as "Advance Rs 200".
+                                prefix: widget.balanceAfterPaisa < 0
+                                    ? 'Advance '
+                                    : 'Balance ',
+                                amountPaisa: widget.balanceAfterPaisa.abs(),
+                                id: widget.privacyId,
+                                showEye: false,
+                                style: AppTextStyles.small,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // "7:01 PM · edited · due 27 Dec 2026", full width.
+                  if (details.isNotEmpty)
+                    Wrap(
+                      children: [
+                        for (int i = 0; i < details.length; i++)
+                          Text(
+                            i == 0 ? details[i] : ' · ${details[i]}',
+                            style: AppTextStyles.small,
+                          ),
+                      ],
+                    ),
+                  if (note != null && note.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(note, style: AppTextStyles.small),
+                    ),
+                  if (entry.isItemized) _itemsPart(entry.items),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

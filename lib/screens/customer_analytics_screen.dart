@@ -441,7 +441,9 @@ class _ScoreCard extends StatelessWidget {
             ),
             if (badge != null || caption != null) ...[
               const SizedBox(height: AppSpacing.sm),
-              Row(
+              // Wrap: the caption moves under the badge if needed.
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   ?badge,
                   if (badge != null) const SizedBox(width: AppSpacing.sm),

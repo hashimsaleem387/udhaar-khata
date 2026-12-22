@@ -128,70 +128,86 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   Widget build(BuildContext context) {
     final Customer c = widget.customer;
     final bool ready = amountRupees(_amount) > 0 && !_saving;
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(c.name, style: AppTextStyles.heading)),
-              MaskedAmount(
-                amountPaisa: c.balancePaisa.abs(),
-                id: PrivacyController.customerId(c.id!),
-                prefix: c.hasAdvance ? 'Advance ' : 'Owes ',
-                style: AppTextStyles.small,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          // The amount, big and easy to read.
-          Text(
-            _amount.isEmpty
-                ? 'Rs 0'
-                : formatMoney(rupeesToPaisa(amountRupees(_amount))),
-            textAlign: TextAlign.center,
-            style: AppTextStyles.amountLarge.copyWith(fontSize: 36),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final int chip in _chips)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ActionChip(
-                    label: Text(formatMoney(rupeesToPaisa(chip))),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _amount = '$chip');
-                    },
+    // Scrolls if the phone is short or the text is very big.
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    c.name,
+                    style: AppTextStyles.heading,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _keypad(),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              _bigButton(
-                'Udhaar Diya',
-                Icons.arrow_upward,
-                AppColors.gave,
-                ready ? () => _save(EntryType.creditGiven) : null,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              _bigButton(
-                'Payment Mili',
-                Icons.arrow_downward,
-                AppColors.got,
-                ready ? () => _save(EntryType.paymentReceived) : null,
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: AppSpacing.sm),
+                // Flexible: may shrink so the name keeps some room.
+                Flexible(
+                  child: MaskedAmount(
+                    amountPaisa: c.balancePaisa.abs(),
+                    id: PrivacyController.customerId(c.id!),
+                    prefix: c.hasAdvance ? 'Advance ' : 'Owes ',
+                    style: AppTextStyles.small,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // The amount, big and easy to read.
+            Text(
+              _amount.isEmpty
+                  ? 'Rs 0'
+                  : formatMoney(rupeesToPaisa(amountRupees(_amount))),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.amountLarge.copyWith(fontSize: 36),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // Wrap: the chips go onto two lines if they do not fit.
+            Wrap(
+              alignment: WrapAlignment.center,
+              runSpacing: 4,
+              children: [
+                for (final int chip in _chips)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ActionChip(
+                      label: Text(formatMoney(rupeesToPaisa(chip))),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _amount = '$chip');
+                      },
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _keypad(),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                _bigButton(
+                  'Udhaar Diya',
+                  Icons.arrow_upward,
+                  AppColors.gave,
+                  ready ? () => _save(EntryType.creditGiven) : null,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                _bigButton(
+                  'Payment Mili',
+                  Icons.arrow_downward,
+                  AppColors.got,
+                  ready ? () => _save(EntryType.paymentReceived) : null,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

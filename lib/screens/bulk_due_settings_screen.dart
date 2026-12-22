@@ -272,6 +272,8 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
             'None',
           ),
           DropdownButtonFormField<bool?>(
+            // Long choices end with "…" instead of running off the screen.
+            isExpanded: true,
             initialValue: _reminders,
             decoration: const InputDecoration(labelText: 'Reminders'),
             items: const [

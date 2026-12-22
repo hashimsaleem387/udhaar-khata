@@ -144,6 +144,8 @@ class _TemplateFormScreenState extends State<TemplateFormScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<MessageLanguage>(
+              // Long choices end with "…" instead of running off the screen.
+              isExpanded: true,
               initialValue: _language,
               decoration: const InputDecoration(labelText: 'Language'),
               items: [

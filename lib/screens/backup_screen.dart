@@ -179,6 +179,8 @@ class _BackupScreenState extends State<BackupScreen> {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       DropdownButtonFormField<int>(
+                        // Long choices end with "…" instead of running off the screen.
+                        isExpanded: true,
                         initialValue:
                             _reminderChoices.containsKey(s.backupReminderDays)
                             ? s.backupReminderDays

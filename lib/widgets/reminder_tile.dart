@@ -51,7 +51,14 @@ class ReminderTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          _StatusChip(status: r.status),
+          const SizedBox(width: AppSpacing.xs),
+          // Shrinks a little with very big text instead of overflowing.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: _StatusChip(status: r.status),
+            ),
+          ),
         ],
       ),
       subtitle: Column(

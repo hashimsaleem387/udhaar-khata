@@ -31,26 +31,44 @@ class BackupReminderCard extends StatelessWidget {
           AppSpacing.sm,
           AppSpacing.sm,
         ),
-        child: Row(
+        // The words get the full width; the buttons sit on their own
+        // line underneath, so nothing is squeezed on a small phone.
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.cloud_upload_outlined, color: AppColors.dueSoon),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Back up your khata', style: AppTextStyles.bodyBold),
-                  Text(
-                    last == null
-                        ? 'Last backup: never'
-                        : 'Last backup: ${formatRelativeDay(last, DateTime.now())}',
-                    style: AppTextStyles.small,
+            Row(
+              children: [
+                const Icon(
+                  Icons.cloud_upload_outlined,
+                  color: AppColors.dueSoon,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Back up your khata', style: AppTextStyles.bodyBold),
+                      Text(
+                        last == null
+                            ? 'Last backup: never'
+                            : 'Last backup: ${formatRelativeDay(last, DateTime.now())}',
+                        style: AppTextStyles.small,
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            TextButton(onPressed: onLater, child: const Text('Later')),
-            FilledButton(onPressed: onBackUp, child: const Text('Back up')),
+            // OverflowBar puts the buttons side by side, or one under
+            // the other if even that doesn't fit.
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: AppSpacing.sm,
+              children: [
+                TextButton(onPressed: onLater, child: const Text('Later')),
+                FilledButton(onPressed: onBackUp, child: const Text('Back up')),
+              ],
+            ),
           ],
         ),
       ),

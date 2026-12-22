@@ -176,6 +176,8 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
               contentPadding: EdgeInsets.zero,
             ),
             DropdownButtonFormField<MessageLanguage>(
+              // Long choices end with "…" instead of running off the screen.
+              isExpanded: true,
               initialValue: _language,
               decoration: const InputDecoration(labelText: 'Message language'),
               items: [
@@ -191,6 +193,8 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<ReminderChannel>(
+              // Long choices end with "…" instead of running off the screen.
+              isExpanded: true,
               initialValue: _channel,
               decoration: const InputDecoration(labelText: 'Send reminders by'),
               items: [

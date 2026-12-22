@@ -198,6 +198,8 @@ class _NewReminderScreenState extends State<NewReminderScreen> {
           ),
           const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<ReminderTemplate?>(
+            // Long choices end with "…" instead of running off the screen.
+            isExpanded: true,
             initialValue: _template,
             decoration: const InputDecoration(labelText: 'Start from'),
             items: [

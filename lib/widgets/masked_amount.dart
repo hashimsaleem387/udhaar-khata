@@ -66,26 +66,40 @@ class MaskedAmount extends StatelessWidget {
             style: style,
           ),
         );
-        if (!showEye || !privacy.enabled) return amount;
+        // An amount never breaks over two lines or runs off the screen:
+        // when there is not enough room (small phone, big text) it
+        // shrinks a little instead.
+        if (!showEye || !privacy.enabled) return _shrinkToFit(amount);
 
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            amount,
-            IconButton(
-              onPressed: () => privacy.toggle(id),
-              icon: Icon(
-                revealed ? Icons.visibility_off_outlined : Icons.visibility,
+        return _shrinkToFit(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              amount,
+              IconButton(
+                onPressed: () => privacy.toggle(id),
+                icon: Icon(
+                  revealed ? Icons.visibility_off_outlined : Icons.visibility,
+                ),
+                iconSize: eyeSize,
+                color: AppColors.textSecondary,
+                tooltip: revealed ? 'Hide amount' : 'Show amount',
+                // A smaller button so rows stay compact.
+                visualDensity: VisualDensity.compact,
               ),
-              iconSize: eyeSize,
-              color: AppColors.textSecondary,
-              tooltip: revealed ? 'Hide amount' : 'Show amount',
-              // A smaller button so rows stay compact.
-              visualDensity: VisualDensity.compact,
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
   }
+
+  /// Full size when it fits; smaller (never bigger) when it doesn't.
+  static Widget _shrinkToFit(Widget child) =>
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        // Start-aligned like plain text, if given more room than needed.
+        alignment: AlignmentDirectional.centerStart,
+        child: child,
+      );
 }

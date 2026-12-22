@@ -37,11 +37,16 @@ class PrivacySettingsScreen extends StatelessWidget {
                 onChanged: (on) =>
                     controller.update(s.copyWith(hideAmountsByDefault: on)),
               ),
-              ListTile(
-                enabled: s.hideAmountsByDefault,
-                title: const Text('Hide again after'),
-                trailing: DropdownButton<int>(
-                  value: autoHideChoices.contains(s.autoHideSeconds)
+              // A full-width box (not squeezed at the end of a row), so it
+              // fits with big text too.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Hide again after',
+                  ),
+                  initialValue: autoHideChoices.contains(s.autoHideSeconds)
                       ? s.autoHideSeconds
                       : null,
                   onChanged: s.hideAmountsByDefault
