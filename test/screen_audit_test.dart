@@ -153,8 +153,11 @@ void main() {
   /// True = the screens are drawn in the dark look.
   bool darkLook = false;
 
+  /// Phone width in dp: 360 is common; 320 is an old or very cheap phone.
+  double phoneWidth = 360;
+
   Future<void> check(WidgetTester tester, Widget screen, double scale) async {
-    tester.view.physicalSize = const Size(360 * 3, 760 * 3);
+    tester.view.physicalSize = Size(phoneWidth * 3, 760 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     // Print where each problem happened (file and line), then report it
@@ -210,23 +213,35 @@ void main() {
 
   // Every screen in the light look, and again in the dark look:
   // amounts hidden (blurred pills) and amounts shown (the real, wider
-  // numbers). Dark changes only colours, so it skips text x1.3.
-  for (final bool dark in [false, true]) {
+  // numbers). Dark changes only colours, so it skips text x1.3. Then
+  // once more on a narrow 320 dp phone.
+  for (final (bool dark, double width) in [
+    (false, 360.0),
+    (true, 360.0),
+    (false, 320.0), // a small, old phone
+  ]) {
     for (final bool hidden in [true, false]) {
-      for (final double scale in dark ? [1.0, 2.0] : [1.0, 1.3, 2.0]) {
+      for (final double scale
+          in dark
+              ? [1.0, 2.0]
+              : width < 360
+              ? [1.0, 1.3]
+              : [1.0, 1.3, 2.0]) {
         group(
-          '${dark ? 'DARK, ' : ''}${hidden ? 'hidden' : 'shown'} amounts, text x$scale',
+          '${width < 360 ? '320dp, ' : ''}${dark ? 'DARK, ' : ''}${hidden ? 'hidden' : 'shown'} amounts, text x$scale',
           () {
             setUp(() {
               darkLook = dark;
+              phoneWidth = width;
               return setHideAmounts(hidden);
             });
 
             audit('main tabs', (tester) async {
               await check(tester, const AppShell(), scale);
               // Home really shows the customers (not a loading spinner).
-              // At bigger text the list starts below the fold, so only here.
-              if (scale == 1.0) {
+              // At bigger text (or on a narrow phone) the list starts below
+              // the fold, so only here.
+              if (scale == 1.0 && width == 360) {
                 expect(find.textContaining('Muhammad Abdul'), findsWidgets);
               }
               for (final String tab in [

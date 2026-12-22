@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -290,10 +291,7 @@ class _ItemRow extends StatelessWidget {
                 ),
                 keyboardType: TextInputType.number,
                 // Whole rupees only, up to Rs 9,999,999 per item.
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(7),
-                ],
+                inputFormatters: [const RupeeInputFormatter(maxDigits: 7)],
                 textInputAction: TextInputAction.next,
                 validator: _checkPrice,
                 // "Next" on the last price starts a new row, so a long

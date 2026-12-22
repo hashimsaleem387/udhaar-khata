@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -105,7 +105,7 @@ class _BadDebtDialogState extends State<_BadDebtDialog> {
                   controller: _amount,
                   autofocus: true,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  inputFormatters: const [RupeeInputFormatter()],
                   decoration: const InputDecoration(
                     labelText: 'Amount',
                     prefixText: 'Rs ',

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
@@ -134,10 +134,7 @@ class _PromiseFormScreenState extends State<PromiseFormScreen> {
                 prefixText: 'Rs ',
               ),
               keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(9),
-              ],
+              inputFormatters: [const RupeeInputFormatter()],
               validator: (value) {
                 final int? rupees = int.tryParse(value?.trim() ?? '');
                 if (rupees == null || rupees <= 0) {

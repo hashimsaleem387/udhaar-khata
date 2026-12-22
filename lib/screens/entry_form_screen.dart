@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/utils/rupee_input.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -465,10 +466,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       keyboardType: TextInputType.number,
       // Blocks anything that isn't a digit (no dots, no minus),
       // and at most 9 digits (up to Rs 999,999,999).
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(9),
-      ],
+      inputFormatters: [const RupeeInputFormatter()],
       autofocus: !_isEditing,
       style: AppTextStyles.amountLarge.copyWith(color: _color),
       validator: _validateAmount,

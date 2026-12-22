@@ -55,10 +55,14 @@ class BulkCustomerTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          MaskedAmount(
-            amountPaisa: customer.balancePaisa,
-            id: PrivacyController.remindersId,
-            style: AppTextStyles.amount.copyWith(color: AppColors.gave),
+          const SizedBox(width: AppSpacing.sm),
+          // Flexible: on a narrow phone a big amount shrinks to fit.
+          Flexible(
+            child: MaskedAmount(
+              amountPaisa: customer.balancePaisa,
+              id: PrivacyController.remindersId,
+              style: AppTextStyles.amount.copyWith(color: AppColors.gave),
+            ),
           ),
         ],
       ),

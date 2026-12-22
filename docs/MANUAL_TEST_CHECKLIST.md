@@ -107,6 +107,12 @@ and "Test Bilal" without one.
 - [ ] Amounts look like `Rs 12,400` and dates like `17 Dec 2026` everywhere.
 - [ ] Turn the phone off Wi-Fi/data and use the app → everything works (it needs no internet).
 - [ ] Phone font size set to large → text wraps; no buttons are cut off.
+- [ ] Settings → **Look** → Dark → the whole app turns dark at once, and whatever you were typing stays. "Same as phone" follows the phone's dark mode (try it at night or in the phone settings).
+- [ ] In dark mode: amounts, red/green buttons, charts and the blurred hidden amounts are all easy to read.
+- [ ] Home: the total sits on a teal card and rolls up to its value when you show amounts.
+- [ ] Save an udhaar → a big tick pops up and fades; the message has **Undo** → Undo → the entry is gone from the khata.
+- [ ] Tap a customer in the list → their round initials glide up into the khata.
+- [ ] Type `12.50` (or paste `1,200`) in an amount → it becomes `12` (or `1200`), never `1250`.
 
 ## 12. After an app update
 - [ ] Install the new version **over** the old one (don't uninstall) → all customers and entries are still there.
