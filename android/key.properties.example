@@ -1,0 +1,9 @@
+# Copy this file to android/key.properties and fill in YOUR passwords.
+# key.properties is never committed (android/.gitignore). Keep the .jks file
+# and these passwords safe (e.g. a password manager + a copy of the .jks on
+# a USB drive): if you lose them, you cannot update the app on the Play Store
+# without asking Google to reset the upload key.
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEYSTORE_PASSWORD
+keyAlias=upload
+storeFile=C:/Users/Hashim/keys/udhaar-khata-upload.jks
