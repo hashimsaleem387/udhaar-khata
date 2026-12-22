@@ -1,3 +1,22 @@
+/// Light or dark look.
+enum ThemeChoice {
+  /// Follow the phone (dark at night if the phone does that).
+  phone,
+  light,
+  dark;
+
+  String get label {
+    switch (this) {
+      case ThemeChoice.phone:
+        return 'Same as phone';
+      case ThemeChoice.light:
+        return 'Light';
+      case ThemeChoice.dark:
+        return 'Dark';
+    }
+  }
+}
+
 /// All the shop's settings in one object.
 ///
 /// They are saved in the `app_settings` table as "key -> text" rows.
@@ -62,6 +81,9 @@ class AppSettings {
   /// When a backup file was last made (null = never).
   final DateTime? lastBackupAt;
 
+  /// Light, dark, or the same as the phone.
+  final ThemeChoice theme;
+
   const AppSettings({
     this.shopName = 'Kohasar Mart',
     this.shopPhone = '',
@@ -85,6 +107,7 @@ class AppSettings {
     this.disappearingAfterDays = 15,
     this.backupReminderDays = 7,
     this.lastBackupAt,
+    this.theme = ThemeChoice.phone,
   });
 
   /// A copy with some settings changed; the rest stay the same.
@@ -111,6 +134,7 @@ class AppSettings {
     int? disappearingAfterDays,
     int? backupReminderDays,
     DateTime? Function()? lastBackupAt,
+    ThemeChoice? theme,
   }) {
     return AppSettings(
       shopName: shopName ?? this.shopName,
@@ -139,6 +163,7 @@ class AppSettings {
           disappearingAfterDays ?? this.disappearingAfterDays,
       backupReminderDays: backupReminderDays ?? this.backupReminderDays,
       lastBackupAt: lastBackupAt == null ? this.lastBackupAt : lastBackupAt(),
+      theme: theme ?? this.theme,
     );
   }
 
@@ -168,6 +193,7 @@ class AppSettings {
       'backupReminderDays': '$backupReminderDays',
       // Empty text = never.
       'lastBackupAt': lastBackupAt?.toIso8601String() ?? '',
+      'theme': theme.name,
     };
   }
 
@@ -236,6 +262,7 @@ class AppSettings {
       ),
       backupReminderDays: readInt('backupReminderDays', d.backupReminderDays),
       lastBackupAt: DateTime.tryParse(saved['lastBackupAt'] ?? ''),
+      theme: ThemeChoice.values.asNameMap()[saved['theme']] ?? d.theme,
     );
   }
 }

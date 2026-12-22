@@ -150,6 +150,9 @@ void main() {
 
   /// Shows `screen` on a 360 x 760 dp phone with text at `scale`, lets it
   /// load, and fails on any overflow.
+  /// True = the screens are drawn in the dark look.
+  bool darkLook = false;
+
   Future<void> check(WidgetTester tester, Widget screen, double scale) async {
     tester.view.physicalSize = const Size(360 * 3, 760 * 3);
     tester.view.devicePixelRatio = 3;
@@ -169,7 +172,7 @@ void main() {
     addTearDown(() => FlutterError.onError = usual);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light,
+        theme: AppTheme.forDark(darkLook),
         builder: (context, app) => MediaQuery(
           data: MediaQuery.of(
             context,
@@ -205,84 +208,94 @@ void main() {
     'Shop details': () => const ShopDetailsScreen(),
   };
 
-  // Every screen twice: amounts hidden ("Rs ••••••" with eye buttons)
-  // and amounts shown (the real, wider numbers).
-  for (final bool hidden in [true, false]) {
-    for (final double scale in [1.0, 1.3, 2.0]) {
-      group('${hidden ? 'hidden' : 'shown'} amounts, text x$scale', () {
-        setUp(() => setHideAmounts(hidden));
+  // Every screen in the light look, and again in the dark look:
+  // amounts hidden (blurred pills) and amounts shown (the real, wider
+  // numbers). Dark changes only colours, so it skips text x1.3.
+  for (final bool dark in [false, true]) {
+    for (final bool hidden in [true, false]) {
+      for (final double scale in dark ? [1.0, 2.0] : [1.0, 1.3, 2.0]) {
+        group(
+          '${dark ? 'DARK, ' : ''}${hidden ? 'hidden' : 'shown'} amounts, text x$scale',
+          () {
+            setUp(() {
+              darkLook = dark;
+              return setHideAmounts(hidden);
+            });
 
-        audit('main tabs', (tester) async {
-          await check(tester, const AppShell(), scale);
-          // Home really shows the customers (not a loading spinner).
-          // At bigger text the list starts below the fold, so only here.
-          if (scale == 1.0) {
-            expect(find.textContaining('Muhammad Abdul'), findsWidgets);
-          }
-          for (final String tab in [
-            'Customers',
-            'Reminders',
-            'Analytics',
-            'Settings',
-          ]) {
-            await tester.tap(find.text(tab).last);
-            await letLoad(tester);
-            expectNoProblem(tester, tab);
-          }
-        });
+            audit('main tabs', (tester) async {
+              await check(tester, const AppShell(), scale);
+              // Home really shows the customers (not a loading spinner).
+              // At bigger text the list starts below the fold, so only here.
+              if (scale == 1.0) {
+                expect(find.textContaining('Muhammad Abdul'), findsWidgets);
+              }
+              for (final String tab in [
+                'Customers',
+                'Reminders',
+                'Analytics',
+                'Settings',
+              ]) {
+                await tester.tap(find.text(tab).last);
+                await letLoad(tester);
+                expectNoProblem(tester, tab);
+              }
+            });
 
-        for (final MapEntry<String, Widget Function()> s in screens.entries) {
-          audit(s.key, (tester) async {
-            await check(tester, s.value(), scale);
-          });
-        }
+            for (final MapEntry<String, Widget Function()> s
+                in screens.entries) {
+              audit(s.key, (tester) async {
+                await check(tester, s.value(), scale);
+              });
+            }
 
-        audit('Customer khata shows its history', (tester) async {
-          await check(tester, CustomerDetailScreen(customer: busy), scale);
-          // (The history is below the header; scrolling to the items
-          // button below also proves it loaded.)
-          // Open the items of the itemized udhaar.
-          await tester.scrollUntilVisible(
-            find.byIcon(Icons.expand_more),
-            200,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.tap(find.byIcon(Icons.expand_more));
-          await letLoad(tester);
-          expectNoProblem(tester, 'items open');
-        });
+            audit('Customer khata shows its history', (tester) async {
+              await check(tester, CustomerDetailScreen(customer: busy), scale);
+              // (The history is below the header; scrolling to the items
+              // button below also proves it loaded.)
+              // Open the items of the itemized udhaar.
+              await tester.scrollUntilVisible(
+                find.byIcon(Icons.expand_more),
+                200,
+                scrollable: find.byType(Scrollable).first,
+              );
+              await tester.tap(find.byIcon(Icons.expand_more));
+              await letLoad(tester);
+              expectNoProblem(tester, 'items open');
+            });
 
-        audit('Quick add: picker, then the amount sheet', (tester) async {
-          await check(tester, opener(showQuickAdd), scale);
-          await tester.tap(find.text('open'));
-          await letLoad(tester);
-          expectNoProblem(tester, 'picker');
-          expect(find.text('Add new customer'), findsOneWidget);
-          await tester.enterText(find.byType(TextField), 'Muhammad');
-          await letLoad(tester);
-          await tester.tap(find.textContaining('Muhammad Abdul').last);
-          await letLoad(tester);
-          expectNoProblem(tester, 'amount sheet');
-          expect(find.text('Udhaar Diya'), findsOneWidget);
-        });
+            audit('Quick add: picker, then the amount sheet', (tester) async {
+              await check(tester, opener(showQuickAdd), scale);
+              await tester.tap(find.text('open'));
+              await letLoad(tester);
+              expectNoProblem(tester, 'picker');
+              expect(find.text('Add new customer'), findsOneWidget);
+              await tester.enterText(find.byType(TextField), 'Muhammad');
+              await letLoad(tester);
+              await tester.tap(find.textContaining('Muhammad Abdul').last);
+              await letLoad(tester);
+              expectNoProblem(tester, 'amount sheet');
+              expect(find.text('Udhaar Diya'), findsOneWidget);
+            });
 
-        audit('Entry details sheet', (tester) async {
-          await check(
-            tester,
-            opener(
-              (context) => showEntryDetails(
-                context,
-                entry: itemized,
-                privacyId: 'customer:${busy.id}',
-              ),
-            ),
-            scale,
-          );
-          await tester.tap(find.text('open'));
-          await letLoad(tester);
-          expectNoProblem(tester, 'details');
-        });
-      });
+            audit('Entry details sheet', (tester) async {
+              await check(
+                tester,
+                opener(
+                  (context) => showEntryDetails(
+                    context,
+                    entry: itemized,
+                    privacyId: 'customer:${busy.id}',
+                  ),
+                ),
+                scale,
+              );
+              await tester.tap(find.text('open'));
+              await letLoad(tester);
+              expectNoProblem(tester, 'details');
+            });
+          },
+        );
+      }
     }
   }
 }

@@ -5,65 +5,69 @@ import 'app_colors.dart';
 
 /// Every text style used in the app, all in the Inter font.
 ///
-/// These are `static final` (not `const`) because `GoogleFonts.inter(...)`
-/// is a function call that runs when the app starts, so Dart cannot
-/// treat it as a compile-time constant.
+/// They are getters: the colour follows the light or dark look in use
+/// (see AppColors). Each style is made once per look and then reused.
 class AppTextStyles {
   AppTextStyles._();
 
   /// Makes every digit the same width, so amounts line up in a column.
   static const List<FontFeature> _tabular = [FontFeature.tabularFigures()];
 
-  static final TextStyle title = GoogleFonts.inter(
-    fontSize: 22,
-    fontWeight: FontWeight.bold,
-    color: AppColors.textPrimary,
-  );
+  /// Styles already made, so GoogleFonts is not called on every frame.
+  static final Map<String, TextStyle> _made = {};
 
-  static final TextStyle heading = GoogleFonts.inter(
-    fontSize: 20,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
-  );
+  static TextStyle _inter(
+    String name,
+    double size,
+    FontWeight weight,
+    Color color, {
+    bool tabular = false,
+  }) {
+    return _made.putIfAbsent(
+      '$name-${AppColors.isDark}',
+      () => GoogleFonts.inter(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        fontFeatures: tabular ? _tabular : null,
+      ),
+    );
+  }
 
-  static final TextStyle body = GoogleFonts.inter(
-    fontSize: 16,
-    fontWeight: FontWeight.normal,
-    color: AppColors.textPrimary,
-  );
+  static TextStyle get title =>
+      _inter('title', 22, FontWeight.bold, AppColors.textPrimary);
 
-  static final TextStyle bodyBold = GoogleFonts.inter(
-    fontSize: 16,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textPrimary,
-  );
+  static TextStyle get heading =>
+      _inter('heading', 20, FontWeight.w600, AppColors.textPrimary);
 
-  static final TextStyle small = GoogleFonts.inter(
-    fontSize: 13,
-    fontWeight: FontWeight.normal,
-    color: AppColors.textSecondary,
-  );
+  static TextStyle get body =>
+      _inter('body', 16, FontWeight.normal, AppColors.textPrimary);
 
-  static final TextStyle label = GoogleFonts.inter(
-    fontSize: 14,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textSecondary,
-  );
+  static TextStyle get bodyBold =>
+      _inter('bodyBold', 16, FontWeight.w600, AppColors.textPrimary);
+
+  static TextStyle get small =>
+      _inter('small', 13, FontWeight.normal, AppColors.textSecondary);
+
+  static TextStyle get label =>
+      _inter('label', 14, FontWeight.w600, AppColors.textSecondary);
 
   /// Big totals, e.g. the balance at the top of a screen.
-  static final TextStyle amountLarge = GoogleFonts.inter(
-    fontSize: 28,
-    fontWeight: FontWeight.bold,
-    color: AppColors.textPrimary,
-    fontFeatures: _tabular,
+  static TextStyle get amountLarge => _inter(
+    'amountLarge',
+    28,
+    FontWeight.bold,
+    AppColors.textPrimary,
+    tabular: true,
   );
 
   /// Amounts in lists. Add a colour with
   /// `.copyWith(color: AppColors.gave)` or `AppColors.got`.
-  static final TextStyle amount = GoogleFonts.inter(
-    fontSize: 16,
-    fontWeight: FontWeight.bold,
-    color: AppColors.textPrimary,
-    fontFeatures: _tabular,
+  static TextStyle get amount => _inter(
+    'amount',
+    16,
+    FontWeight.bold,
+    AppColors.textPrimary,
+    tabular: true,
   );
 }

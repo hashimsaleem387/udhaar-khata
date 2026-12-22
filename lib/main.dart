@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
+import 'models/app_settings.dart';
 import 'screens/app_shell.dart';
 import 'services/auth_service.dart';
 import 'services/background_tasks.dart';
@@ -57,12 +58,15 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   /// Watches the app going to the background.
   late final AppLifecycleListener _lifecycle;
 
   /// Decides what a tapped notification (or its buttons) does.
   final NotificationRouter _router = NotificationRouter(navigatorKey);
+
+  /// True while the dark look is in use.
+  late bool _dark = _wantDark();
 
   @override
   void initState() {
@@ -71,9 +75,13 @@ class _MyAppState extends State<MyApp> {
       onHide: _onAppHidden,
       onResume: _checkPromises,
     );
-    // Turn the screenshot block on/off now and whenever it changes.
+    // Turn the screenshot block on/off now and whenever it changes, and
+    // switch light/dark when the Theme setting changes.
     SettingsController.instance.addListener(_applyScreenSecurity);
+    SettingsController.instance.addListener(_applyLook);
     _applyScreenSecurity();
+    // Hear when the phone itself switches light/dark.
+    WidgetsBinding.instance.addObserver(this);
     // Start reminders and sync after the first frame, so the app opens
     // fast. Sync works offline; it catches up when the internet is back.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -86,7 +94,41 @@ class _MyAppState extends State<MyApp> {
   void dispose() {
     _lifecycle.dispose();
     SettingsController.instance.removeListener(_applyScreenSecurity);
+    SettingsController.instance.removeListener(_applyLook);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// The phone switched between light and dark.
+  @override
+  void didChangePlatformBrightness() => _applyLook();
+
+  /// Should the app be dark right now? (Theme setting, or the phone.)
+  bool _wantDark() {
+    switch (SettingsController.instance.settings.theme) {
+      case ThemeChoice.light:
+        return false;
+      case ThemeChoice.dark:
+        return true;
+      case ThemeChoice.phone:
+        return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
+    }
+  }
+
+  /// Switches light/dark if needed. Many widgets take their colours
+  /// straight from AppColors, so EVERY widget is asked to redraw; they
+  /// keep their state (open screens, typed text, scroll position).
+  void _applyLook() {
+    final bool dark = _wantDark();
+    if (dark == _dark || !mounted) return;
+    setState(() => _dark = dark);
+    void redraw(Element element) {
+      element.markNeedsBuild();
+      element.visitChildren(redraw);
+    }
+
+    (context as Element).visitChildren(redraw);
   }
 
   /// Sets up notifications (Android only; does nothing on the web):
@@ -142,8 +184,9 @@ class _MyAppState extends State<MyApp> {
       // Hides the red "DEBUG" ribbon in the corner.
       debugShowCheckedModeBanner: false,
       title: 'Udhaar Khata',
-      // All colours, fonts and button styles come from AppTheme.
-      theme: AppTheme.light,
+      // All colours, fonts and button styles come from AppTheme (light
+      // or dark).
+      theme: AppTheme.forDark(_dark),
       // `builder` wraps EVERY screen, so the lock covers the whole app.
       builder: (context, child) =>
           AppLockGate(child: child ?? const SizedBox.shrink()),

@@ -363,7 +363,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                   backgroundColor: AppColors.primaryLight,
                   child: Text(
                     member.name.isEmpty ? '?' : member.name[0].toUpperCase(),
-                    style: const TextStyle(color: AppColors.primaryDark),
+                    style: TextStyle(color: AppColors.primaryDark),
                   ),
                 ),
                 title: Text(

@@ -73,7 +73,7 @@ class CustomerTile extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                CustomerAvatar(customer: customer),
+                CustomerAvatar(customer: customer, hero: true),
                 Positioned(
                   right: -2,
                   bottom: -2,

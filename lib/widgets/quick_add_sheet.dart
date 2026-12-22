@@ -13,6 +13,7 @@ import '../services/quick_amount.dart';
 import 'customer_picker_sheet.dart';
 import 'entry_helpers.dart';
 import 'masked_amount.dart';
+import 'saved_check.dart';
 
 /// Quick add, for a busy counter: pick a customer → tap an amount →
 /// Udhaar or Payment. Saved with today's date and the usual due date;
@@ -33,6 +34,10 @@ Future<void> showQuickAdd(BuildContext context) async {
     builder: (context) => _QuickAddSheet(customer: customer),
   );
   if (saved == null || !context.mounted) return;
+  showSavedCheck(
+    context,
+    color: saved.entry.increasesDue ? AppColors.gave : AppColors.got,
+  );
 
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   messenger.showSnackBar(
@@ -265,7 +270,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         label: Text(text),
         style: ElevatedButton.styleFrom(
           backgroundColor: color,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onMoney,
           minimumSize: const Size.fromHeight(56),
         ),
       ),

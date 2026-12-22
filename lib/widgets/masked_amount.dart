@@ -36,8 +36,15 @@ class MaskedAmount extends StatefulWidget {
   /// Only tests pass their own controller.
   final PrivacyController? controller;
 
+  /// Roll the number up from 0 when it appears (and to the new value
+  /// when it changes). For the big totals only.
+  final bool countUp;
+
   /// The pretend amount shown (blurred) while hidden.
   static const String fakeAmount = 'Rs 88,888';
+
+  /// How long the count-up takes.
+  static const Duration countUpTime = Duration(milliseconds: 350);
 
   const MaskedAmount({
     super.key,
@@ -46,6 +53,7 @@ class MaskedAmount extends StatefulWidget {
     this.style,
     this.prefix = '',
     this.controller,
+    this.countUp = false,
   });
 
   @override
@@ -64,11 +72,25 @@ class _MaskedAmountState extends State<MaskedAmount> with PeekMixin {
       context,
     ).style.merge(widget.style);
 
+    Text amountText(int paisa) =>
+        Text('${widget.prefix}${formatMoney(paisa)}', style: style);
+
     final Widget content = shown
-        ? Text(
-            '${widget.prefix}${formatMoney(widget.amountPaisa)}',
-            style: style,
-          )
+        ? widget.countUp
+              ? TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: widget.amountPaisa.toDouble()),
+                  // Starts from 0 each time it appears (it is a new
+                  // widget then), and glides to a new total after that.
+                  duration: MaskedAmount.countUpTime,
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) => amountText(
+                    value == widget.amountPaisa
+                        ? widget.amountPaisa
+                        // Whole rupees while rolling (no flicker of paisa).
+                        : (value / paisaPerRupee).round() * paisaPerRupee,
+                  ),
+                )
+              : amountText(widget.amountPaisa)
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [

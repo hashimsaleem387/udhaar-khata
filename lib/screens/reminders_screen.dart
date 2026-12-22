@@ -159,7 +159,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.notifications_active_outlined,
                 size: 36,
                 color: AppColors.primary,

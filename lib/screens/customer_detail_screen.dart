@@ -307,7 +307,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               onTap: () => Navigator.pop(context, 'move'),
             ),
             ListTile(
-              leading: const Icon(Icons.cancel_outlined, color: AppColors.gave),
+              leading: Icon(Icons.cancel_outlined, color: AppColors.gave),
               title: const Text('Cancel promise'),
               onTap: () => Navigator.pop(context, 'cancel'),
             ),
@@ -463,6 +463,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           label: Text(text),
           style: ElevatedButton.styleFrom(
             backgroundColor: color,
+            foregroundColor: AppColors.onMoney,
             minimumSize: const Size.fromHeight(56),
           ),
         ),
@@ -599,7 +600,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       // The amount follows the eye: "Promised [hidden] on 22 Dec 2026".
       // Tap it to move or cancel the promise.
       facts.add(
-        InkWell(
+        _TapArea(
           onTap: _customer.isArchived
               ? null
               : () => _showPromiseActions(promise),
@@ -641,7 +642,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     if (scores != null) {
       // "Trust B · 72 · Champions · why?" Tap for the full breakdown.
       facts.add(
-        InkWell(
+        _TapArea(
           onTap: _openAnalytics,
           child: fact(Icons.insights_outlined, [
             text(
@@ -799,5 +800,26 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ),
       const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
     ];
+  }
+}
+
+/// A tappable line that is at least 48 px tall, so it is easy to hit
+/// with a thumb even though its text is small.
+class _TapArea extends StatelessWidget {
+  final VoidCallback? onTap;
+  final Widget child;
+
+  const _TapArea({required this.onTap, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Align(alignment: Alignment.centerLeft, child: child),
+      ),
+    );
   }
 }

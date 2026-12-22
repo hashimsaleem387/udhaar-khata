@@ -46,7 +46,7 @@ class _TrendCardState extends State<TrendCard> {
           children: [
             Text('Given vs collected', style: AppTextStyles.bodyBold),
             const SizedBox(height: AppSpacing.xs),
-            const Row(
+            Row(
               children: [
                 _Key(color: ChartColors.given, label: 'Udhaar given'),
                 SizedBox(width: AppSpacing.md),
@@ -101,14 +101,14 @@ class _TrendCardState extends State<TrendCard> {
               const SizedBox(height: AppSpacing.xs),
               Row(
                 children: [
-                  const _Key(color: ChartColors.given, label: 'Given '),
+                  _Key(color: ChartColors.given, label: 'Given '),
                   MaskedAmount(
                     amountPaisa: chosen.givenPaisa,
                     id: PrivacyController.analyticsId,
                     style: AppTextStyles.bodyBold,
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  const _Key(color: ChartColors.collected, label: 'Collected '),
+                  _Key(color: ChartColors.collected, label: 'Collected '),
                   MaskedAmount(
                     amountPaisa: chosen.collectedPaisa,
                     id: PrivacyController.analyticsId,
@@ -158,6 +158,9 @@ class _Key extends StatelessWidget {
 class _TrendPainter extends CustomPainter {
   final List<MonthTotals> months;
   final int selected;
+
+  /// Light or dark look when drawn (a switch must redraw the bars).
+  final bool dark = AppColors.isDark;
 
   _TrendPainter(this.months, this.selected);
 
@@ -216,5 +219,5 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrendPainter old) =>
-      old.months != months || old.selected != selected;
+      old.months != months || old.selected != selected || old.dark != dark;
 }

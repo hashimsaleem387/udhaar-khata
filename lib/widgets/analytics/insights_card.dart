@@ -59,11 +59,11 @@ class InsightsCard extends StatelessWidget {
   Widget _icon(InsightLevel level) {
     switch (level) {
       case InsightLevel.good:
-        return const Icon(Icons.trending_up, color: AppColors.got);
+        return Icon(Icons.trending_up, color: AppColors.got);
       case InsightLevel.info:
-        return const Icon(Icons.info_outline, color: AppColors.primary);
+        return Icon(Icons.info_outline, color: AppColors.primary);
       case InsightLevel.warning:
-        return const Icon(Icons.warning_amber, color: AppColors.dueSoon);
+        return Icon(Icons.warning_amber, color: AppColors.dueSoon);
     }
   }
 }

@@ -16,6 +16,7 @@ import '../widgets/item_rows_editor.dart';
 import '../widgets/promise_picker.dart';
 import '../widgets/reason_dialog.dart';
 import '../widgets/reminder_permissions.dart';
+import '../widgets/saved_check.dart';
 
 /// How the udhaar amount is entered.
 enum EntryMode {
@@ -259,17 +260,20 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     setState(() => _saving = true);
     try {
       final LedgerEntry? old = widget.entry;
+      // The new entry (with its id), for Undo. Stays null when editing.
+      LedgerEntry? added;
       if (old == null) {
-        await LedgerRepository.instance.addEntry(
-          LedgerEntry(
-            customerId: widget.customer.id!,
-            type: widget.type,
-            amountPaisa: amountPaisa,
-            createdAt: _createdAt,
-            // An empty note is saved as "no note" (null).
-            note: note.isEmpty ? null : note,
-            items: items,
-          ),
+        final LedgerEntry entry = LedgerEntry(
+          customerId: widget.customer.id!,
+          type: widget.type,
+          amountPaisa: amountPaisa,
+          createdAt: _createdAt,
+          // An empty note is saved as "no note" (null).
+          note: note.isEmpty ? null : note,
+          items: items,
+        );
+        final int id = await LedgerRepository.instance.addEntry(
+          entry,
           // The promise is for the amount given now.
           promise: _canPromise && _promise.hasPromise
               ? _promise.toPromise(
@@ -279,6 +283,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                 )
               : null,
         );
+        added = entry.withId(id);
       } else {
         final bool dayChanged = dateOnly(old.createdAt) != _date;
         await LedgerRepository.instance.editEntry(
@@ -309,13 +314,43 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         );
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      // A big tick, in the entry's colour.
+      showSavedCheck(context, color: _color);
+      // Undo for a new entry. (Not when a promise was made with it:
+      // undo would leave the promise behind.)
+      final LedgerEntry? undoable = _canPromise && _promise.hasPromise
+          ? null
+          : added;
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             _isEditing
                 ? 'Entry updated'
                 : '${widget.type.label}: ${formatMoney(amountPaisa)} saved',
           ),
+          action: undoable == null
+              ? null
+              : SnackBarAction(
+                  label: 'Undo',
+                  onPressed: () async {
+                    try {
+                      await LedgerRepository.instance.deleteEntry(
+                        undoable,
+                        reason: 'Undo after saving',
+                      );
+                    } catch (error) {
+                      debugPrint('Could not undo: $error');
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Could not undo. Delete it in the khata.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                ),
         ),
       );
       Navigator.pop(context, true);
@@ -484,6 +519,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                 onPressed: _saving ? null : _save,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _color,
+                  foregroundColor: AppColors.onMoney,
                   minimumSize: const Size(140, 52),
                 ),
                 child: Text(_isEditing ? 'Save changes' : 'Save'),

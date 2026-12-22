@@ -117,7 +117,7 @@ class PromisePicker extends StatelessWidget {
       const SizedBox(height: AppSpacing.sm),
       Row(
         children: [
-          const Icon(Icons.handshake_outlined, color: AppColors.primary),
+          Icon(Icons.handshake_outlined, color: AppColors.primary),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(

@@ -173,7 +173,7 @@ class _AddRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: const CircleAvatar(
+      leading: CircleAvatar(
         backgroundColor: AppColors.primaryLight,
         child: Icon(Icons.person_add_alt_1, color: AppColors.primary),
       ),

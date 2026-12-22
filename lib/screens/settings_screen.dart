@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
+import '../models/app_settings.dart';
+import '../services/settings_controller.dart';
 import 'backup_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'reminder_rules_screen.dart';
@@ -36,7 +38,7 @@ class SettingsScreen extends StatelessWidget {
           tile(
             Icons.groups_2_outlined,
             'Shop & sync',
-            'Share this khata with your brother''s phone',
+            "Share this khata with your brother's phone",
             const ShopSyncScreen(),
           ),
           tile(
@@ -70,6 +72,8 @@ class SettingsScreen extends StatelessWidget {
             const BackupScreen(),
           ),
           const Divider(),
+          const _LookPicker(),
+          const Divider(),
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Text(
@@ -80,6 +84,51 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Look: Same as phone | Light | Dark". Changes straight away.
+class _LookPicker extends StatelessWidget {
+  const _LookPicker();
+
+  @override
+  Widget build(BuildContext context) {
+    final SettingsController controller = SettingsController.instance;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Look', style: AppTextStyles.label),
+            const SizedBox(height: AppSpacing.sm),
+            SegmentedButton<ThemeChoice>(
+              segments: [
+                for (final ThemeChoice c in ThemeChoice.values)
+                  ButtonSegment(
+                    value: c,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(c.label, maxLines: 1),
+                    ),
+                    icon: Icon(switch (c) {
+                      ThemeChoice.phone => Icons.phone_android,
+                      ThemeChoice.light => Icons.light_mode_outlined,
+                      ThemeChoice.dark => Icons.dark_mode_outlined,
+                    }),
+                  ),
+              ],
+              selected: {controller.settings.theme},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => controller.update(
+                controller.settings.copyWith(theme: s.first),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

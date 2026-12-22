@@ -142,10 +142,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _openAddCustomer() async {
+  /// Opens "Add customer". With [search], the name or number typed in
+  /// the search box is filled in already.
+  Future<void> _openAddCustomer([String search = '']) async {
+    final prefill = newCustomerPrefill(search);
     final bool? saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (context) => const CustomerFormScreen()),
+      MaterialPageRoute(
+        builder: (context) => CustomerFormScreen(
+          initialName: prefill.name,
+          initialPhone: prefill.phone,
+        ),
+      ),
     );
     if (saved == true) await _loadCustomers();
   }
@@ -297,10 +305,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (_customers.isEmpty) {
       return message(
-        const EmptyState(
+        EmptyState(
           icon: Icons.people_outline,
           title: 'No customers yet',
-          message: 'Tap "Add customer" below to add your first customer.',
+          message: 'Add your first customer to start their khata.',
+          actionLabel: 'Add customer',
+          actionIcon: Icons.person_add_alt_1,
+          onAction: _openAddCustomer,
         ),
       );
     }
@@ -317,6 +328,9 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: Icons.search_off,
           title: 'No customer named "${_query.trim()}"',
           message: 'Check the spelling, or add them as a new customer.',
+          actionLabel: 'Add "${_query.trim()}"',
+          actionIcon: Icons.person_add_alt_1,
+          onAction: () => _openAddCustomer(_query),
         ),
       );
     }

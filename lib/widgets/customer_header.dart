@@ -10,6 +10,7 @@ import '../services/customer_status.dart';
 import 'customer_avatar.dart';
 import 'masked_amount.dart';
 import 'status_badge.dart';
+import 'total_outstanding_card.dart';
 import 'trust_badge.dart';
 
 /// The top of a customer's khata:
@@ -56,8 +57,8 @@ class CustomerSummary extends StatelessWidget {
         ? 'Advance (you will give)'
         : 'Settled';
     final Color balanceColor = customer.owesMoney
-        ? AppColors.gave
-        : AppColors.got;
+        ? AppColors.gaveOnHero
+        : AppColors.gotOnHero;
     final TrustScore? trust = this.trust;
 
     return Column(
@@ -65,7 +66,7 @@ class CustomerSummary extends StatelessWidget {
       children: [
         Row(
           children: [
-            CustomerAvatar(customer: customer, radius: 28),
+            CustomerAvatar(customer: customer, radius: 28, hero: true),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
@@ -102,23 +103,20 @@ class CustomerSummary extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        Container(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.xs,
-            AppSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: balanceColor.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        // The balance on the teal gradient: the most important number.
+        HeroCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + 4,
           ),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   balanceLabel,
-                  style: AppTextStyles.label,
+                  style: AppTextStyles.label.copyWith(
+                    color: AppColors.onHeroSoft,
+                  ),
                   maxLines: 2,
                 ),
               ),
@@ -133,6 +131,7 @@ class CustomerSummary extends StatelessWidget {
                   child: MaskedAmount(
                     amountPaisa: customer.balancePaisa.abs(),
                     id: privacyId,
+                    countUp: true,
                     style: AppTextStyles.amountLarge.copyWith(
                       color: balanceColor,
                     ),

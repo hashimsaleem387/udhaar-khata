@@ -132,7 +132,7 @@ class _LockScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.lock_outline,
                 size: 64,
                 color: AppColors.surface,

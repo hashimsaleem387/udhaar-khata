@@ -114,7 +114,7 @@ class OverviewCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.warning_amber, color: AppColors.dueSoon),
+          Icon(Icons.warning_amber, color: AppColors.dueSoon),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(text, style: AppTextStyles.small)),
         ],

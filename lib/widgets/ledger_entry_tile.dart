@@ -178,7 +178,7 @@ class _LedgerEntryTileState extends State<LedgerEntryTile> {
           onTap: () => setState(() => _open = !_open),
           child: ConstrainedBox(
             // A big enough target for a thumb.
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Row(
               children: [
                 Icon(Icons.list_alt, size: 16, color: AppColors.primary),

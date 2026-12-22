@@ -133,7 +133,10 @@ class _BadDebtDialogState extends State<_BadDebtDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.gave),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.gave,
+            foregroundColor: AppColors.onMoney,
+          ),
           onPressed: _confirm,
           child: const Text('Write off'),
         ),

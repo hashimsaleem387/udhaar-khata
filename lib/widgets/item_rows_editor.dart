@@ -311,7 +311,7 @@ class _ItemRow extends StatelessWidget {
             // drags for the cursor, so a swipe that starts on the text
             // may not remove the row; this button always works.)
             SizedBox(
-              width: 40,
+              width: 48,
               height: 56,
               child: IconButton(
                 tooltip: 'Remove item',

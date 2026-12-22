@@ -53,11 +53,17 @@ class _AppShellState extends State<AppShell> {
         body: IndexedStack(
           index: _tab,
           children: [
-            HomeScreen(onOpenCustomers: _openCustomers),
-            CustomersDirectoryScreen(filterRequest: _filterRequest),
-            const RemindersScreen(),
-            const AnalyticsScreen(),
-            const SettingsScreen(),
+            // HeroMode: only the tab on screen takes part in the "flying
+            // avatar" animation. (Home and Customers both show the same
+            // customer; two flying circles with one name would clash.)
+            for (final (int i, Widget tab) in [
+              HomeScreen(onOpenCustomers: _openCustomers),
+              CustomersDirectoryScreen(filterRequest: _filterRequest),
+              const RemindersScreen(),
+              const AnalyticsScreen(),
+              const SettingsScreen(),
+            ].indexed)
+              HeroMode(enabled: i == _tab, child: tab),
           ],
         ),
         bottomNavigationBar: NavigationBar(

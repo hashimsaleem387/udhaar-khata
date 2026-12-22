@@ -14,11 +14,25 @@ class CustomerAvatar extends StatelessWidget {
   /// Size of the circle. 20 is the normal list size.
   final double radius;
 
-  const CustomerAvatar({super.key, required this.customer, this.radius = 20});
+  /// True = the circle "flies" from the customer list into the khata
+  /// when it opens (a Hero animation). Only the list tile and the khata
+  /// header use it: two flying circles for the same customer on one
+  /// screen would clash.
+  final bool hero;
+
+  const CustomerAvatar({
+    super.key,
+    required this.customer,
+    this.radius = 20,
+    this.hero = false,
+  });
+
+  /// The name that links the list circle to the khata circle.
+  static String heroTag(int? customerId) => 'customer-avatar-$customerId';
 
   @override
   Widget build(BuildContext context) {
-    return CircleAvatar(
+    final Widget circle = CircleAvatar(
       radius: radius,
       backgroundColor: AppColors.primaryLight,
       child: Text(
@@ -29,6 +43,12 @@ class CustomerAvatar extends StatelessWidget {
           fontSize: radius * (customer.initials.length > 1 ? 0.65 : 0.8),
         ),
       ),
+    );
+    if (!hero || customer.id == null) return circle;
+    return Hero(
+      tag: heroTag(customer.id),
+      // Material: the letters keep their normal look while flying.
+      child: Material(type: MaterialType.transparency, child: circle),
     );
   }
 }

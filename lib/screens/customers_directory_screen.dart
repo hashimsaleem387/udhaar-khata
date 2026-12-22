@@ -290,10 +290,13 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
                   'Customers you archive are kept here, with their khata. '
                   'Open one to restore them.',
             )
-          : const EmptyState(
+          : EmptyState(
               icon: Icons.people_outline,
               title: 'No customers yet',
-              message: 'Tap "Add customer" below to add your first customer.',
+              message: 'Add your first customer to start their khata.',
+              actionLabel: 'Add customer',
+              actionIcon: Icons.person_add_alt_1,
+              onAction: _openAddCustomer,
             );
     }
 
