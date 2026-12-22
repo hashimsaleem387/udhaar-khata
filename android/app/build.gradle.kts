@@ -10,14 +10,32 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The Play Store signing key. Its passwords live in android/key.properties,
-// which is NEVER committed (see android/.gitignore). Without that file,
-// release builds fall back to the debug key (fine for testing, but the
-// Play Store refuses them).
+// The Play Store upload key. Its passwords live in android/key.properties,
+// which is NEVER committed (see .gitignore). A RELEASE build without a
+// filled-in key.properties stops with a clear message: it never quietly
+// uses the debug key. Debug and profile builds don't need it.
 val keyProperties = Properties()
 val keyPropertiesFile = rootProject.file("key.properties")
 if (keyPropertiesFile.exists()) {
     keyProperties.load(FileInputStream(keyPropertiesFile))
+}
+val signingProblem: String? = when {
+    !keyPropertiesFile.exists() ->
+        "android/key.properties is missing. Create it (see key.properties.example) to build a release."
+    keyProperties.getProperty("storePassword").isNullOrBlank() ||
+        keyProperties.getProperty("storePassword") == "PUT_PASSWORD_HERE" ||
+        keyProperties.getProperty("keyPassword").isNullOrBlank() ||
+        keyProperties.getProperty("keyPassword") == "PUT_PASSWORD_HERE" ->
+        "Type your key password into android/key.properties (storePassword and keyPassword) to build a release."
+    !file(keyProperties.getProperty("storeFile") ?: "").exists() ->
+        "The upload key file in android/key.properties (storeFile) was not found."
+    else -> null
+}
+gradle.taskGraph.whenReady {
+    val wantsRelease = allTasks.any { it.name.contains("Release") }
+    if (wantsRelease && signingProblem != null) {
+        throw GradleException("Release signing: $signingProblem")
+    }
 }
 
 android {
@@ -48,24 +66,20 @@ android {
     }
 
     signingConfigs {
-        if (keyPropertiesFile.exists()) {
-            create("release") {
-                keyAlias = keyProperties["keyAlias"] as String
-                keyPassword = keyProperties["keyPassword"] as String
-                storeFile = file(keyProperties["storeFile"] as String)
-                storePassword = keyProperties["storePassword"] as String
+        create("release") {
+            if (signingProblem == null) {
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (keyPropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                logger.warn("android/key.properties not found: release build uses the DEBUG key (not for the Play Store).")
-                signingConfigs.getByName("debug")
-            }
+            // Only ever the upload key (never the debug key).
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
