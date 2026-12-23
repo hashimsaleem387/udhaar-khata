@@ -9,7 +9,7 @@ class AppConfig {
   static const bool phoneLogin = bool.fromEnvironment('PHONE_LOGIN');
 
   /// Tests only: the computer running the local Firebase emulators, e.g.
-  /// `--dart-define=FIREBASE_EMULATOR=10.0.2.2`. Ignored in release
+  /// `--dart-define=FIREBASE_EMULATOR=127.0.0.1`. Ignored in release
   /// builds. Empty = the real Firebase project.
   static const String firebaseEmulator = String.fromEnvironment(
     'FIREBASE_EMULATOR',

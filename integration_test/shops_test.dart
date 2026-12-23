@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,10 +26,9 @@ import 'package:udhaar_khata/services/sync/shop_sync.dart';
 
 /// Accounts and shops, end to end, with made-up people and customers.
 ///
-/// ONLY for an Android emulator with the LOCAL Firebase emulators:
-///   firebase emulators:exec --only auth,firestore --project udhaar-khata-22658
-///     "flutter test integration_test/shops_test.dart -d emulator-5554
-///      --dart-define=FIREBASE_EMULATOR=10.0.2.2"
+/// ONLY with the LOCAL Firebase emulators, and ONLY as the separate test
+/// app (UDHAAR_E2E=1), because the test app is removed afterwards. See
+/// tool/e2e.sh, which sets both.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final ShopSync sync = ShopSync.instance;
@@ -149,7 +149,17 @@ void main() {
     'accounts, shops, moving, restoring, staff',
     (tester) async {
       // Never against the real project.
-      expect(AppConfig.firebaseEmulator, '10.0.2.2', reason: 'emulator only');
+      expect(
+        AppConfig.firebaseEmulator,
+        anyOf('127.0.0.1', '10.0.2.2'),
+        reason: 'local emulators only',
+      );
+      // Never inside the real app: this test writes and deletes khatas.
+      expect(
+        await _processName(),
+        contains('.e2e'),
+        reason: 'run it with tool/e2e.sh',
+      );
 
       // ---- A phone with a khata from before shops existed ----
       for (int i = 1; i <= 25; i++) {
@@ -235,6 +245,56 @@ void main() {
       final ShopInfo two = sync.shop!;
       expect((await openKhata()).customers, 1);
       await synced(tester);
+
+      // ---- No internet: the app keeps working, and syncs later ----
+      final FirebaseFirestore cloudDb = FirebaseFirestore.instance;
+      await cloudDb.disableNetwork();
+      await addCustomer('Made offline', [300]);
+      final int offlineId =
+          (await (await AppDatabase.instance.database).query(
+                'customers',
+                where: 'name = ?',
+                whereArgs: ['Made offline'],
+              )).single['id']!
+              as int;
+      final LedgerEntry made = (await LedgerRepository.instance.getEntries(
+        offlineId,
+      )).single;
+      await LedgerRepository.instance.editEntry(
+        made.copyWith(amountPaisa: 35000),
+        reason: 'typing mistake',
+      );
+      final KhataTotals offline = await openKhata();
+      expect(offline.customers, 2, reason: 'saved at once, offline');
+      expect(offline.balancePaisa, 85000);
+      await waitFor(tester, 'changes wait', () => sync.waitingCount > 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(sync.waitingCount, greaterThan(0));
+      expect(sync.statusText, contains('waiting'));
+      await cloudDb.enableNetwork();
+      await synced(tester);
+      // Now in the cloud, saying who made and who changed it.
+      const GetOptions server = GetOptions(source: Source.server);
+      final shopTwo = cloudDb.collection('shops').doc(two.id);
+      final customersThere = await shopTwo
+          .collection('customers')
+          .where('name', isEqualTo: 'Made offline')
+          .get(server);
+      expect(customersThere.docs.single['created_by'], two.ownerUid);
+      expect(customersThere.docs.single['updated_by'], two.ownerUid);
+      final versions = await shopTwo
+          .collection('entryVersions')
+          .where('entry_uid', isEqualTo: made.uid)
+          .get(server);
+      expect(versions.docs, isNotEmpty);
+      for (final v in versions.docs) {
+        expect(v['author_uid'], two.ownerUid);
+      }
+      expect(
+        versions.docs.map((v) => (v['data'] as Map)['amount_paisa']),
+        contains(35000),
+      );
+      debugPrint('STEP ok: offline changes arrived, signed');
       await sync.openShop(one);
       await waitFor(tester, 'back in shop one', () => shown('Shop One'));
       expect(await openKhata(), old);
@@ -347,3 +407,7 @@ void main() {
     timeout: const Timeout(Duration(minutes: 8)),
   );
 }
+
+/// The running app's package name.
+Future<String> _processName() async =>
+    (await File('/proc/self/cmdline').readAsString()).replaceAll('\u0000', '');

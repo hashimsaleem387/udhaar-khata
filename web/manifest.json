@@ -1,11 +1,11 @@
 {
-    "name": "udhaar_khata",
-    "short_name": "udhaar_khata",
+    "name": "Udhaar Khata",
+    "short_name": "Udhaar Khata",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#00695C",
+    "description": "The credit (udhaar) book for shopkeepers. Works offline.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

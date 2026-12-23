@@ -18,18 +18,18 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Udhaar Khata: the credit book for shopkeepers. Works offline.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="udhaar_khata">
+  <meta name="apple-mobile-web-app-title" content="Udhaar Khata">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>udhaar_khata</title>
+  <title>Udhaar Khata</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -42,5 +42,21 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Opens without internet after the first visit (see offline.js).
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('offline.js').then(async () => {
+        const ready = await navigator.serviceWorker.ready;
+        const keep = () => ready.active && ready.active.postMessage([
+          document.baseURI,
+          ...['sqflite_sw.js', 'sqlite3.wasm'].map((f) => new URL(f, document.baseURI).href),
+          ...performance.getEntriesByType('resource').map((r) => r.name),
+        ]);
+        // Once soon, and once when everything has surely been loaded.
+        setTimeout(keep, 5000);
+        setTimeout(keep, 30000);
+      }).catch((error) => console.warn('No offline copy:', error));
+    }
+  </script>
 </body>
 </html>

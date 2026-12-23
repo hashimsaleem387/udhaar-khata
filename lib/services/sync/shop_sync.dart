@@ -390,8 +390,12 @@ class ShopSync extends ChangeNotifier {
     const String emulator = AppConfig.firebaseEmulator;
     final bool testing = !kReleaseMode && emulator.isNotEmpty;
     if (testing) {
-      await FirebaseAuth.instance.useAuthEmulator(emulator, 9099);
-      _fs.useFirestoreEmulator(emulator, 8080);
+      await FirebaseAuth.instance.useAuthEmulator(
+        emulator,
+        9099,
+        automaticHostMapping: false,
+      );
+      _fs.useFirestoreEmulator(emulator, 8080, automaticHostMapping: false);
     }
     // Keep a full copy on the phone, so the app works for hours (or days)
     // without internet.

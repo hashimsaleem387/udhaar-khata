@@ -38,6 +38,18 @@ gradle.taskGraph.whenReady {
     }
 }
 
+// End-to-end tests (UDHAAR_E2E=1) build a SEPARATE app with its own
+// storage. The test app is removed after a test, and that must never
+// touch the real app or its khata on the same phone.
+val e2e = System.getenv("UDHAAR_E2E") == "1"
+if (e2e) {
+    // google-services.json only knows the real app. The tests don't need
+    // it: they talk to the local Firebase emulators.
+    tasks.configureEach {
+        if (name.startsWith("process") && name.endsWith("GoogleServices")) enabled = false
+    }
+}
+
 android {
     namespace = "com.hashim.udhaar_khata"
     // 37: needed by flutter_local_notifications and androidx.core 1.19.
@@ -77,6 +89,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (e2e) applicationIdSuffix = ".e2e"
+        }
         release {
             // Only ever the upload key (never the debug key).
             signingConfig = signingConfigs.getByName("release")
