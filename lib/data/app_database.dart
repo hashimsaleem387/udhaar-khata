@@ -179,6 +179,8 @@ class AppDatabase {
   /// Reads the version of the database file at `path` without changing
   /// anything.
   static Future<int> peekVersion(DatabaseFactory factory, String path) async {
+    // The web can't open a second connection (see below).
+    if (kIsWeb) return versionInFile(await factory.readDatabaseBytes(path));
     final Database peek = await factory.openDatabase(
       path,
       // singleInstance: false = its OWN connection. Without this, sqflite
@@ -192,6 +194,12 @@ class AppDatabase {
       await peek.close();
     }
   }
+
+  /// The version written in a database file: SQLite keeps it in bytes
+  /// 60 to 63 of the file ("user version"). 0 if there is none.
+  @visibleForTesting
+  static int versionInFile(Uint8List bytes) =>
+      bytes.length < 64 ? 0 : ByteData.sublistView(bytes, 60, 64).getUint32(0);
 
   /// If the saved database is older than this app version, copies it to
   /// a backup file BEFORE the upgrade runs.
