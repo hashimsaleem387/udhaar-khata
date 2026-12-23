@@ -51,14 +51,14 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
 
   Future<void> _load() async {
     try {
-      final Map<int, CustomerScores> all = await loadScores();
+      final CustomerScores? scores = await loadScoresOf(_customer.id!);
       final Customer? fresh = await CustomerRepository.instance.getCustomer(
         _customer.id!,
       );
       if (!mounted) return;
       setState(() {
         if (fresh != null) _customer = fresh;
-        _scores = all[_customer.id];
+        _scores = scores;
         _loading = false;
       });
     } catch (error, stack) {

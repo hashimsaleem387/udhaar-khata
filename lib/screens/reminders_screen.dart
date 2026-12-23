@@ -6,7 +6,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../data/auto_reminder_repository.dart';
-import '../data/data_changes.dart';
+import '../data/reload_on_change.dart';
 import '../data/reminder_repository.dart';
 import '../models/reminder_item.dart';
 import '../services/privacy_controller.dart';
@@ -29,22 +29,19 @@ class RemindersScreen extends StatefulWidget {
   State<RemindersScreen> createState() => _RemindersScreenState();
 }
 
-class _RemindersScreenState extends State<RemindersScreen> {
+class _RemindersScreenState extends State<RemindersScreen>
+    with ReloadOnChange<RemindersScreen> {
   int _dueCount = 0;
   int _duePaisa = 0;
 
   @override
   void initState() {
     super.initState();
-    DataChanges.instance.addListener(_loadCount);
     _planAndCount();
   }
 
   @override
-  void dispose() {
-    DataChanges.instance.removeListener(_loadCount);
-    super.dispose();
-  }
+  Future<void> reload() => _loadCount();
 
   Future<void> _planAndCount() async {
     try {

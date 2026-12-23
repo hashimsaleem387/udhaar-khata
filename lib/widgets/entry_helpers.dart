@@ -28,7 +28,7 @@ Future<bool> confirmCreditWarning(
 ) async {
   final int broken = await PromiseRepository.instance.countBroken(customer.id!);
   // The trust score is extra: if it can't be worked out, it is left out.
-  final TrustScore? trust = (await loadTrustScores())[customer.id];
+  final TrustScore? trust = await loadTrustScoreOf(customer.id!);
   final String? warning = creditWarningFor(
     customer,
     newAmountPaisa: amountPaisa,

@@ -8,8 +8,8 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../data/customer_repository.dart';
-import '../data/data_changes.dart';
 import '../data/promise_repository.dart';
+import '../data/reload_on_change.dart';
 import '../models/customer.dart';
 import '../models/scores.dart';
 import '../services/analytics_loader.dart';
@@ -44,7 +44,8 @@ class CustomersDirectoryScreen extends StatefulWidget {
       _CustomersDirectoryScreenState();
 }
 
-class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
+class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen>
+    with ReloadOnChange<CustomersDirectoryScreen> {
   /// Customers in the lists (not archived).
   List<Customer> _active = [];
 
@@ -71,9 +72,6 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
   void initState() {
     super.initState();
     _load();
-    // Reload when anything in the database changes, e.g. a payment
-    // added from the Home tab.
-    DataChanges.instance.addListener(_load);
     SettingsController.instance.addListener(_redraw);
     widget.filterRequest?.addListener(_applyRequestedFilter);
     _applyRequestedFilter();
@@ -82,7 +80,6 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
   @override
   void dispose() {
     _searchTimer?.cancel();
-    DataChanges.instance.removeListener(_load);
     SettingsController.instance.removeListener(_redraw);
     widget.filterRequest?.removeListener(_applyRequestedFilter);
     super.dispose();
@@ -98,6 +95,9 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
     setState(() => _filter = wanted);
     request.value = null;
   }
+
+  @override
+  Future<void> reload() => _load();
 
   Future<void> _load() async {
     try {

@@ -6,8 +6,8 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/customer_search.dart';
 import '../data/customer_repository.dart';
-import '../data/data_changes.dart';
 import '../data/promise_repository.dart';
+import '../data/reload_on_change.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
 import '../services/backup_format.dart';
@@ -47,7 +47,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with ReloadOnChange<HomeScreen> {
   /// ALL customers loaded from the database (not filtered).
   List<Customer> _customers = [];
 
@@ -76,18 +77,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadCustomers();
     // Redraw when a setting changes (e.g. grace days).
     SettingsController.instance.addListener(_onSettingsChanged);
-    // Reload when the database changes on another tab.
-    DataChanges.instance.addListener(_loadCustomers);
   }
 
   @override
   void dispose() {
     SettingsController.instance.removeListener(_onSettingsChanged);
-    DataChanges.instance.removeListener(_loadCustomers);
     super.dispose();
   }
 
   void _onSettingsChanged() => setState(() {});
+
+  @override
+  Future<void> reload() => _loadCustomers();
 
   /// Reads customers and promise info, then redraws the screen.
   Future<void> _loadCustomers() async {
@@ -149,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// the search box is filled in already.
   Future<void> _openAddCustomer([String search = '']) async {
     final prefill = newCustomerPrefill(search);
-    final bool? saved = await Navigator.push<bool>(
+    await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (context) => CustomerFormScreen(
@@ -158,11 +159,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    if (saved == true) await _loadCustomers();
   }
 
-  /// Opens a customer's detail screen. They may add entries, edit or
-  /// archive there, so always reload when coming back.
+  /// Opens a customer's detail screen. If something changes there, this
+  /// list reloads by itself when it shows again (ReloadOnChange).
   Future<void> _openCustomer(Customer customer) async {
     // Hide the keyboard if the search box was open.
     FocusScope.of(context).unfocus();
@@ -172,7 +172,6 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context) => CustomerDetailScreen(customer: customer),
       ),
     );
-    await _loadCustomers();
   }
 
   @override

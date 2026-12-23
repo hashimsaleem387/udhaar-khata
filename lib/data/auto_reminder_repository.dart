@@ -69,6 +69,36 @@ class AutoReminderRepository {
 
     final DateTime day = dateOnly(now);
     final DateTime weekAgo = now.subtract(const Duration(days: 7));
+    // Read once for everybody: with hundreds of customers, asking for each
+    // one apart kept the database busy just when the app opens.
+    final Set<(int, String)> planned = {
+      for (final row in await txn.rawQuery(
+        'SELECT customer_id, rule_key FROM reminders '
+        'WHERE rule_key IS NOT NULL',
+      ))
+        (row['customer_id'] as int, row['rule_key'] as String),
+    };
+    final Map<int, int> thisWeek = {
+      for (final row in await txn.rawQuery(
+        'SELECT customer_id, COUNT(*) AS n FROM reminders '
+        "WHERE status IN ('scheduled', 'due', 'sent') "
+        'AND COALESCE(sent_at, scheduled_at) >= ? GROUP BY customer_id',
+        [weekAgo.toIso8601String()],
+      ))
+        row['customer_id'] as int: row['n'] as int,
+    };
+    // Customers with an unsent automatic reminder, and how many of those
+    // are counted in [thisWeek].
+    final Map<int, int> unsent = {
+      for (final row in await txn.rawQuery(
+        'SELECT customer_id, SUM(COALESCE(sent_at, scheduled_at) >= ?) AS n '
+        'FROM reminders WHERE kind IN $_autoKinds '
+        'AND status IN $_openStatus GROUP BY customer_id',
+        [weekAgo.toIso8601String()],
+      ))
+        row['customer_id'] as int: row['n'] as int,
+    };
+    final Batch batch = txn.batch();
     int added = 0;
     for (final Customer customer in customers) {
       final RuleHit? hit = ruleFor(
@@ -78,20 +108,23 @@ class AutoReminderRepository {
         hasPendingPromise: withPromise.contains(customer.id),
       );
       if (hit == null) continue;
-      if (await _alreadyPlanned(txn, customer.id!, hit.key)) continue;
+      if (planned.contains((customer.id!, hit.key))) continue;
 
       // An older automatic reminder you didn't send is replaced by this
       // newer one (so the list has one line per customer).
-      await txn.update(
-        'reminders',
-        {'status': ReminderStatus.cancelled.name},
-        where:
-            'customer_id = ? AND kind IN $_autoKinds '
-            'AND status IN $_openStatus',
-        whereArgs: [customer.id],
-      );
+      final int? replaced = unsent[customer.id];
+      if (replaced != null) {
+        batch.update(
+          'reminders',
+          {'status': ReminderStatus.cancelled.name},
+          where:
+              'customer_id = ? AND kind IN $_autoKinds '
+              'AND status IN $_openStatus',
+          whereArgs: [customer.id],
+        );
+      }
       final int max = settings.maxRemindersPerCustomerPerWeek;
-      if (max > 0 && await _countSince(txn, customer.id!, weekAgo) >= max) {
+      if (max > 0 && (thisWeek[customer.id] ?? 0) - (replaced ?? 0) >= max) {
         continue;
       }
 
@@ -100,7 +133,7 @@ class AutoReminderRepository {
         customer.messageLanguage,
         hit.tone,
       );
-      await txn.insert(
+      batch.insert(
         'reminders',
         Reminder(
           customerId: customer.id!,
@@ -121,6 +154,7 @@ class AutoReminderRepository {
       );
       added++;
     }
+    await batch.commit(noResult: true);
     return added;
   }
 
@@ -142,36 +176,6 @@ class AutoReminderRepository {
       '${customerId == null ? '' : 'AND customer_id = ?'} $who',
       [?customerId],
     );
-  }
-
-  static Future<bool> _alreadyPlanned(
-    DatabaseExecutor txn,
-    int customerId,
-    String key,
-  ) async {
-    final List<Map<String, Object?>> rows = await txn.query(
-      'reminders',
-      columns: ['id'],
-      where: 'customer_id = ? AND rule_key = ?',
-      whereArgs: [customerId, key],
-      limit: 1,
-    );
-    return rows.isNotEmpty;
-  }
-
-  /// Reminders sent or still planned for this customer since `since`.
-  static Future<int> _countSince(
-    DatabaseExecutor txn,
-    int customerId,
-    DateTime since,
-  ) async {
-    final List<Map<String, Object?>> rows = await txn.rawQuery(
-      'SELECT COUNT(*) FROM reminders WHERE customer_id = ? '
-      "AND status IN ('scheduled', 'due', 'sent') "
-      'AND COALESCE(sent_at, scheduled_at) >= ?',
-      [customerId, since.toIso8601String()],
-    );
-    return Sqflite.firstIntValue(rows) ?? 0;
   }
 
   /// For the daily digest: how many customers the rules will remind on

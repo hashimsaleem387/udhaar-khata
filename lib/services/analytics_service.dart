@@ -146,7 +146,7 @@ class AnalyticsRequest {
 }
 
 /// Scores every customer in the input.
-Map<int, CustomerScores> scoreInput(AnalyticsInput input) {
+Map<int, CustomerScores> scoreInput(AnalyticsInput input, {int? mostEverPaid}) {
   return scoreAll([
     for (final Customer c in input.customers)
       computeMetrics(
@@ -156,7 +156,7 @@ Map<int, CustomerScores> scoreInput(AnalyticsInput input) {
         now: input.now,
         graceDays: input.settings.graceDays,
       ),
-  ]);
+  ], mostEverPaid: mostEverPaid);
 }
 
 /// Sum of one entry type inside a period.

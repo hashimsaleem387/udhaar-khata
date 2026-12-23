@@ -5,7 +5,7 @@ import '../core/utils/safe_log.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
-import '../data/data_changes.dart';
+import '../data/reload_on_change.dart';
 import '../models/app_settings.dart';
 import '../models/scores.dart';
 import '../services/action_lists.dart';
@@ -41,7 +41,8 @@ class AnalyticsScreen extends StatefulWidget {
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
 }
 
-class _AnalyticsScreenState extends State<AnalyticsScreen> {
+class _AnalyticsScreenState extends State<AnalyticsScreen>
+    with ReloadOnChange<AnalyticsScreen> {
   AnalyticsPeriod _choice = AnalyticsPeriod.thisMonth;
   DateTimeRange? _customRange;
 
@@ -57,14 +58,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   void initState() {
     super.initState();
     _load();
-    DataChanges.instance.addListener(_load);
   }
 
   @override
-  void dispose() {
-    DataChanges.instance.removeListener(_load);
-    super.dispose();
-  }
+  Future<void> reload() => _load();
 
   Period get _period => periodFor(
     _choice,

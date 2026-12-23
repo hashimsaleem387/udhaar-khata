@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'core/theme/app_text_styles.dart';
@@ -25,19 +27,27 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   // Needed before using plugins (the database) before `runApp`.
   WidgetsFlutterBinding.ensureInitialized();
+  // The Inter font is inside the app (assets/fonts): never download it.
+  GoogleFonts.config.allowRuntimeFetching = false;
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Inter',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
+  final Future<void> fonts = _waitForFonts();
   // Which khata is open on this phone?
   await ShopSync.instance.prepare();
   // Read the settings first, so the app lock and "hide amounts" are
   // right from the very first frame.
   await SettingsController.instance.load();
-  await _waitForFonts();
+  await fonts;
   runApp(const MyApp());
 }
 
 /// The Inter font is loaded while the app starts. Screens laid out before
 /// it arrives can keep the wrong text widths (e.g. chip labels cut off:
-/// "Overdu"), so wait for it first, but never more than 3 seconds:
-/// offline, the app opens with the phone's own font instead.
+/// "Overdu"), so wait for it. It is read from the app itself, at the same
+/// time as the database, so this takes no extra time.
 Future<void> _waitForFonts() async {
   try {
     await GoogleFonts.pendingFonts([

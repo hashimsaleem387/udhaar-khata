@@ -10,7 +10,7 @@ import 'settings_screen.dart';
 /// The frame around the whole app: the bottom bar with
 /// Home · Customers · Reminders · Analytics · Settings.
 ///
-/// An IndexedStack keeps every tab alive, so switching tabs keeps your
+/// An IndexedStack keeps every opened tab alive, so switching tabs keeps your
 /// place (search text, scroll position) instead of starting over.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -25,6 +25,10 @@ class _AppShellState extends State<AppShell> {
 
   int _tab = _homeTab;
 
+  /// Tabs opened so far. The others are not built (and read nothing)
+  /// until they are needed, so the app opens faster.
+  final Set<int> _opened = {_homeTab};
+
   /// Lets Home ask the Customers tab to show one filter.
   final ValueNotifier<CustomerFilter?> _filterRequest = ValueNotifier(null);
 
@@ -37,8 +41,13 @@ class _AppShellState extends State<AppShell> {
   /// Jumps to the Customers tab with a filter already chosen.
   void _openCustomers(CustomerFilter filter) {
     _filterRequest.value = filter;
-    setState(() => _tab = _customersTab);
+    _show(_customersTab);
   }
+
+  void _show(int tab) => setState(() {
+    _tab = tab;
+    _opened.add(tab);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -63,12 +72,19 @@ class _AppShellState extends State<AppShell> {
               const AnalyticsScreen(),
               const SettingsScreen(),
             ].indexed)
-              HeroMode(enabled: i == _tab, child: tab),
+              // TickerMode: a hidden tab knows it is hidden.
+              if (_opened.contains(i))
+                TickerMode(
+                  enabled: i == _tab,
+                  child: HeroMode(enabled: i == _tab, child: tab),
+                )
+              else
+                const SizedBox.shrink(),
           ],
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
-          onDestinationSelected: (index) => setState(() => _tab = index),
+          onDestinationSelected: _show,
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),

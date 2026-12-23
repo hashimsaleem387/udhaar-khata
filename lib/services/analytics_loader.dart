@@ -23,6 +23,17 @@ Future<Map<int, CustomerScores>> loadScores() async {
   return compute(scoreInput, input);
 }
 
+/// ONE customer's scores: the same numbers as in [loadScores], without
+/// reading everyone's khata. Null for an archived customer.
+Future<CustomerScores?> loadScoresOf(int customerId) async {
+  final AnalyticsRepository repository = AnalyticsRepository.instance;
+  final AnalyticsInput input = await repository.load(customerId: customerId);
+  return scoreInput(
+    input,
+    mostEverPaid: await repository.mostEverPaid(),
+  )[customerId];
+}
+
 /// Just the trust scores, by customer id (for badges and sorting).
 /// An empty map if they can't be worked out: scores are extra
 /// information, so a problem here must not break the screen.
@@ -36,5 +47,15 @@ Future<Map<int, TrustScore>> loadTrustScores() async {
   } catch (error) {
     debugPrint('Could not work out trust scores: $error');
     return {};
+  }
+}
+
+/// One customer's trust score, or null (extra information, see above).
+Future<TrustScore?> loadTrustScoreOf(int customerId) async {
+  try {
+    return (await loadScoresOf(customerId))?.trust;
+  } catch (error) {
+    debugPrint('Could not work out the trust score: $error');
+    return null;
   }
 }

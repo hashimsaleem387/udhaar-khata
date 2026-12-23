@@ -21,11 +21,16 @@ class AnalyticsRepository {
 
   /// Every customer that is not archived, with their entries (deleted
   /// ones left out) and promises.
-  Future<AnalyticsInput> load({DateTime? now}) async {
+  ///
+  /// With [customerId]: only that customer (quick, also in a big khata).
+  Future<AnalyticsInput> load({DateTime? now, int? customerId}) async {
     final Database db = await _db.database;
+    final List<Object?> args = [?customerId];
+    final String only = customerId == null ? '' : 'AND c.id = ?';
     final List<Customer> customers = (await db.query(
       'customers',
-      where: 'is_archived = 0',
+      where: 'is_archived = 0${customerId == null ? '' : ' AND id = ?'}',
+      whereArgs: args,
       orderBy: 'name COLLATE NOCASE',
     )).map(Customer.fromMap).toList();
 
@@ -33,9 +38,9 @@ class AnalyticsRepository {
     final List<Map<String, Object?>> entryRows = await db.rawQuery('''
       SELECT e.* FROM ledger_entries e
       JOIN customers c ON c.id = e.customer_id
-      WHERE e.is_deleted = 0 AND c.is_archived = 0
+      WHERE e.is_deleted = 0 AND c.is_archived = 0 $only
       ORDER BY e.created_at, e.id
-    ''');
+    ''', args);
     for (final Map<String, Object?> row in entryRows) {
       final LedgerEntry e = LedgerEntry.fromMap(row);
       (entries[e.customerId] ??= []).add(e);
@@ -45,9 +50,9 @@ class AnalyticsRepository {
     final List<Map<String, Object?>> promiseRows = await db.rawQuery('''
       SELECT p.* FROM payment_promises p
       JOIN customers c ON c.id = p.customer_id
-      WHERE c.is_archived = 0
+      WHERE c.is_archived = 0 $only
       ORDER BY p.promised_at
-    ''');
+    ''', args);
     for (final Map<String, Object?> row in promiseRows) {
       final PaymentPromise p = PaymentPromise.fromMap(row);
       (promises[p.customerId] ??= []).add(p);
@@ -61,5 +66,23 @@ class AnalyticsRepository {
       settings: settings,
       now: now ?? DateTime.now(),
     );
+  }
+
+  /// The most any one customer ever paid (loyalty is measured against
+  /// it). Added up inside SQLite, so no entries are read into the app.
+  Future<int> mostEverPaid() async {
+    final Database db = await _db.database;
+    return Sqflite.firstIntValue(
+          await db.rawQuery('''
+            SELECT MAX(paid) FROM (
+              SELECT SUM(e.amount_paisa) AS paid FROM ledger_entries e
+              JOIN customers c ON c.id = e.customer_id
+              WHERE e.is_deleted = 0 AND e.type = 'paymentReceived'
+                AND c.is_archived = 0
+              GROUP BY e.customer_id
+            )
+          '''),
+        ) ??
+        0;
   }
 }

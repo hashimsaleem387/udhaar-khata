@@ -275,11 +275,17 @@ class CustomerScores {
 
 /// Scores every customer. Loyalty compares lifetime paid with the best
 /// customer, so all customers are scored together.
-Map<int, CustomerScores> scoreAll(List<CustomerMetrics> all) {
-  final int maxPaid = all.fold(
-    0,
-    (max, m) => m.lifetimePaidPaisa > max ? m.lifetimePaidPaisa : max,
-  );
+/// [mostEverPaid]: needed when [all] is not everyone.
+Map<int, CustomerScores> scoreAll(
+  List<CustomerMetrics> all, {
+  int? mostEverPaid,
+}) {
+  final int maxPaid =
+      mostEverPaid ??
+      all.fold(
+        0,
+        (max, m) => m.lifetimePaidPaisa > max ? m.lifetimePaidPaisa : max,
+      );
   return {
     for (final CustomerMetrics m in all) m.customerId: _score(m, maxPaid),
   };

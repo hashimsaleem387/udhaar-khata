@@ -9,9 +9,9 @@ import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
 import '../data/customer_repository.dart';
-import '../data/data_changes.dart';
 import '../data/ledger_repository.dart';
 import '../data/promise_repository.dart';
+import '../data/reload_on_change.dart';
 import '../data/reminder_repository.dart';
 import '../models/customer.dart';
 import '../models/ledger_entry.dart';
@@ -61,7 +61,8 @@ class CustomerDetailScreen extends StatefulWidget {
   State<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
 }
 
-class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
+class _CustomerDetailScreenState extends State<CustomerDetailScreen>
+    with ReloadOnChange<CustomerDetailScreen> {
   /// The customer as shown right now (changes after an edit or a new
   /// entry, because the balance changes).
   late Customer _customer;
@@ -95,19 +96,12 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     super.initState();
     _customer = widget.customer;
     _loadData();
-    // Changes from the other phone (or another screen) reload the khata.
-    DataChanges.instance.addListener(_onDataChanged);
   }
 
+  /// After every change: an entry saved here, on another screen, or on
+  /// the other phone.
   @override
-  void dispose() {
-    DataChanges.instance.removeListener(_onDataChanged);
-    super.dispose();
-  }
-
-  void _onDataChanged() {
-    if (mounted) _loadData();
-  }
+  Future<void> reload() => _loadData();
 
   /// Reads the customer (for the new balance), entries and promises.
   Future<void> _loadData() async {
@@ -146,8 +140,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   /// works and the trust line is simply not shown.
   Future<void> _loadScores() async {
     try {
-      final Map<int, CustomerScores> all = await loadScores();
-      if (mounted) setState(() => _scores = all[_customer.id]);
+      final CustomerScores? scores = await loadScoresOf(_customer.id!);
+      if (mounted) setState(() => _scores = scores);
     } catch (error, stack) {
       logError('Could not load scores', error, stack);
     }
@@ -192,14 +186,12 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   Future<void> _openAnalytics() =>
       _openAndReload(CustomerAnalyticsScreen(customer: _customer));
 
-  /// Opens a screen; if it says something was saved, reload.
-  Future<void> _openAndReload(Widget screen) async {
-    final bool? saved = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (context) => screen),
-    );
-    if (saved == true) await _loadData();
-  }
+  /// Opens a screen. What is saved there shows here by itself when this
+  /// screen is back (ReloadOnChange).
+  Future<void> _openAndReload(Widget screen) => Navigator.push<bool>(
+    context,
+    MaterialPageRoute(builder: (context) => screen),
+  );
 
   /// Asks first, then archives the customer. Archiving hides them from
   /// the lists but KEEPS their khata, so nothing is lost.
