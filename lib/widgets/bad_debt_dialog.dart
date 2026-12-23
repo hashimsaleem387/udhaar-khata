@@ -68,6 +68,7 @@ class _BadDebtDialogState extends State<_BadDebtDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // small phones, keyboard open
       title: const Text('Settle as bad debt?'),
       content: Form(
         key: _formKey,

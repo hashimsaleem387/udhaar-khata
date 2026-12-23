@@ -70,6 +70,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // small phones, keyboard open
       title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,

@@ -101,11 +101,18 @@ class AnalyticsCustomersScreen extends StatelessWidget {
           ],
         ],
       ),
-      trailing: MaskedAmount(
-        amountPaisa: balance.abs(),
-        id: PrivacyController.analyticsId,
-        style: AppTextStyles.amount.copyWith(
-          color: balance > 0 ? AppColors.gave : AppColors.got,
+      // Very big text: the amount shrinks, so the name keeps its space.
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 120),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: MaskedAmount(
+            amountPaisa: balance.abs(),
+            id: PrivacyController.analyticsId,
+            style: AppTextStyles.amount.copyWith(
+              color: balance > 0 ? AppColors.gave : AppColors.got,
+            ),
+          ),
         ),
       ),
       onTap: () => Navigator.push(

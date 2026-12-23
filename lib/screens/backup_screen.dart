@@ -159,6 +159,7 @@ class _BackupScreenState extends State<BackupScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true, // small phones, keyboard open
         title: const Text('Backup restored'),
         content: SingleChildScrollView(
           child: Column(

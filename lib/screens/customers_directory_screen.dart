@@ -331,31 +331,26 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
+    // ListView.builder only builds the rows you can see (lazy). The count
+    // is its first row, so it scrolls away and small phones keep room.
+    return ListView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      // Room at the bottom so the "+" button doesn't hide a row.
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: shown.length + 1,
+      itemBuilder: (_, index) {
+        if (index > 0) {
+          return _buildSwipeRow(shown[index - 1], now, graceDays);
+        }
+        return Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           child: Text(
             '${shown.length} ${shown.length == 1 ? 'customer' : 'customers'}'
             ' · ${_sort.label} · swipe for Call / Remind',
             style: AppTextStyles.label,
           ),
-        ),
-        Expanded(
-          // ListView.builder only builds the rows you can see (lazy).
-          child: ListView.builder(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            // Room at the bottom so the "+" button doesn't hide a row.
-            padding: const EdgeInsets.only(bottom: 88),
-            itemCount: shown.length,
-            itemBuilder: (_, index) {
-              final Customer customer = shown[index];
-              return _buildSwipeRow(customer, now, graceDays);
-            },
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 

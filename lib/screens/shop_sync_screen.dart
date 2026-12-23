@@ -108,6 +108,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen>
     final String? name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true, // small phones, keyboard open
         title: const Text('Your name in the shop'),
         content: TextField(
           controller: controller,

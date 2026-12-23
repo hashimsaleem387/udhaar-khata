@@ -10,6 +10,7 @@ Future<String?> askJoinCode(BuildContext context) {
   return showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true, // small phones, keyboard open
       title: const Text('Join a shop'),
       content: TextField(
         onChanged: (text) => code = text.trim(),

@@ -132,11 +132,7 @@ class _LockScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.lock_outline,
-                size: 64,
-                color: AppColors.surface,
-              ),
+              Icon(Icons.lock_outline, size: 64, color: AppColors.surface),
               const SizedBox(height: AppSpacing.md),
               Text(
                 'Udhaar Khata is locked',

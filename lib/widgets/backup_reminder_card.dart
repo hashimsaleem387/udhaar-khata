@@ -38,10 +38,7 @@ class BackupReminderCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.cloud_upload_outlined,
-                  color: AppColors.dueSoon,
-                ),
+                Icon(Icons.cloud_upload_outlined, color: AppColors.dueSoon),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Column(

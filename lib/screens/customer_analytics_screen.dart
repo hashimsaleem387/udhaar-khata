@@ -102,6 +102,7 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
     final String? typed = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true, // small phones, keyboard open
         title: const Text('Credit limit'),
         content: TextField(
           controller: controller,

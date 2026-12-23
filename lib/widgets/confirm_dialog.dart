@@ -20,6 +20,7 @@ Future<bool> showConfirmDialog(
     context: context,
     builder: (dialogContext) {
       return AlertDialog(
+        scrollable: true, // small phones, keyboard open
         title: Text(title),
         content: Text(message),
         actions: [
