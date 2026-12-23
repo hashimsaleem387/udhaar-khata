@@ -1,0 +1,35 @@
+Udhaar Khata is a simple digital credit book for shopkeepers. Write down who took udhaar, who paid, and how much is still to come. It works without internet, and your khata is kept safe in the cloud when you sign in.
+
+WRITE IT DOWN IN SECONDS
+• Add udhaar or a payment with a few taps
+• Write a total, or every item with its price
+• The balance of every customer is always up to date
+• Made a mistake? Edit or undo. Every change is kept in the history
+
+GET YOUR MONEY BACK
+• See at once who owes you, how much, and who is late
+• Note the day a customer promised to pay
+• Prepare reminder messages for WhatsApp or SMS in Roman Urdu, Urdu or English. You press Send yourself
+• Share a PDF statement with a customer
+
+WORKS WITHOUT INTERNET
+• Entries are saved on your phone straight away
+• When the internet is back, they sync by themselves
+
+FOR YOU AND YOUR STAFF
+• Create your shop and let staff join with a code. You decide who gets in
+• See who added or changed each entry
+• New phone? Sign in and your khata comes back
+
+PRIVATE
+• Hide all amounts with one tap when a customer is standing next to you
+• Lock the app with your fingerprint, face or PIN
+• Only the people in your shop can see its khata
+• No ads
+• Delete your account and data in the app at any time
+
+KNOW YOUR SHOP
+• Total udhaar, overdue udhaar and monthly trend
+• Backup file, and export to PDF and CSV
+
+Udhaar Khata is a record book. It does not lend money, move money or take payments.
