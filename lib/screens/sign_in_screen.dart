@@ -112,11 +112,19 @@ class _SignInButtonsState extends State<SignInButtons>
   @override
   Widget build(BuildContext context) {
     if (!ShopSync.instance.isReady) {
-      return Text(
-        'Sign-in could not start on this phone. Check the internet and '
-        'Google Play services, then open the app again.',
-        style: AppTextStyles.small,
-        textAlign: TextAlign.center,
+      return Column(
+        children: [
+          Text(
+            'Sign-in could not start on this phone. Check Google Play '
+            'services, then try again.',
+            style: AppTextStyles.small,
+            textAlign: TextAlign.center,
+          ),
+          TextButton(
+            onPressed: busy ? null : () => run(ShopSync.instance.retryStart),
+            child: const Text('Try again'),
+          ),
+        ],
       );
     }
     return Column(

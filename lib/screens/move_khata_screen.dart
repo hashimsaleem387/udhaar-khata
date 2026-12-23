@@ -11,6 +11,7 @@ import '../data/sync_store.dart';
 import '../services/khata_mover.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/khata_compare_table.dart';
+import '../services/sync/cloud_problem.dart';
 import '../widgets/sync_job.dart';
 
 /// "This phone already has a khata": move it into the open shop, or keep
@@ -86,7 +87,8 @@ class _MoveKhataScreenState extends State<MoveKhataScreen>
       if (mounted) setState(() => _cloud = cloud);
     } catch (error, stack) {
       logError('Cloud check failed', error, stack);
-      if (mounted) setState(() => _cloudProblem = friendlySyncError(error));
+      final String problem = await explainCloudError(error);
+      if (mounted) setState(() => _cloudProblem = problem);
     } finally {
       if (mounted) setState(() => _checkingCloud = false);
     }

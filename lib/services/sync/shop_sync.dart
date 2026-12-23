@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/utils/safe_log.dart';
 import '../../data/app_database.dart';
 import '../../data/data_changes.dart';
 import '../../data/khata_merge.dart';
@@ -20,6 +21,7 @@ import '../../models/shop_info.dart';
 import '../notification_service.dart';
 import '../reminder_scheduler.dart';
 import '../settings_controller.dart';
+import 'cloud_problem.dart';
 import 'sign_in_service.dart';
 
 /// A person in the shop: the owner or a staff member.
@@ -123,6 +125,9 @@ class ShopSync extends ChangeNotifier {
   bool get inShop => _shop != null && isSignedIn;
   String? get shopName => _shop?.name;
   String? get joinCode => _shop?.joinCode;
+
+  /// The longest an online step may take before it stops with "Retry".
+  static const Duration _limit = Duration(seconds: 15);
 
   /// Is this phone's person the owner of the open shop?
   bool get isOwner => inShop && _shop!.ownerUid == user?.uid;
@@ -374,13 +379,55 @@ class ShopSync extends ChangeNotifier {
     DataChanges.instance.addListener(_scheduleFlush);
     DataChanges.instance.addListener(_recount);
     unawaited(flushNow());
+    await _tryFirebase();
+    _started = true;
+    notifyListeners();
+  }
+
+  Future<void> _tryFirebase() async {
     try {
       if (isSupported) await _startFirebase();
     } catch (error) {
       debugPrint('Firebase not available: $error');
     }
-    _started = true;
+  }
+
+  /// "Try again" when Firebase could not start.
+  Future<void> retryStart() async {
+    if (!_ready) await _tryFirebase();
     notifyListeners();
+    if (!_ready) {
+      throw const ShopSyncException(
+        'Sign-in could not start. Check that Google Play services is on and '
+        'up to date.',
+      );
+    }
+  }
+
+  /// After a failed try Firestore waits longer and longer before it
+  /// connects again. "Retry" must not wait for that: connect now.
+  bool _cloudFailed = false;
+  Future<void> _wakeCloud() async {
+    if (!_cloudFailed) return;
+    _cloudFailed = false;
+    try {
+      await _fs.disableNetwork().timeout(const Duration(seconds: 3));
+      await _fs.enableNetwork().timeout(const Duration(seconds: 3));
+    } catch (error) {
+      debugPrint('Could not reconnect: $error');
+    }
+  }
+
+  /// Runs an online step: connects first if the last one failed, and
+  /// never waits longer than [_limit].
+  Future<T> _online<T>(Future<T> Function() step) async {
+    await _wakeCloud();
+    try {
+      return await step().timeout(_limit);
+    } catch (error) {
+      if (mayBeNetwork(error)) _cloudFailed = true;
+      rethrow;
+    }
   }
 
   Future<void> _startFirebase() async {
@@ -480,6 +527,10 @@ class ShopSync extends ChangeNotifier {
         if (shop != null && uid != null) {
           await _registry.saveShop(uid, shop);
           await _registry.openShop(shop.id, uid);
+          // This shop is safely here: the next "Create shop" is a new one.
+          if (await _registry.note(_creatingKey(uid)) == shop.id) {
+            await _registry.setNote(_creatingKey(uid), null);
+          }
           _shops = await _registry.shopsOf(uid);
         } else {
           await _registry.openLocal();
@@ -544,29 +595,54 @@ class ShopSync extends ChangeNotifier {
 
   /// Reads "my shops" from the cloud. Without internet, the shops already
   /// on this phone stay in the list.
-  Future<void> refreshShops() async {
+  /// Two screens asking at the same time share one answer.
+  Future<void> refreshShops() =>
+      _refreshing ??= _refreshShops().whenComplete(() {
+        _refreshing = null;
+        notifyListeners();
+      });
+
+  Future<void>? _refreshing;
+
+  /// The list of shops is on its way. Until it is here, "Create my shop"
+  /// waits: someone with a new phone may already have a shop.
+  bool get isFindingShops => _refreshing != null;
+
+  /// Why the list could not be fetched, in plain words.
+  String? _shopsProblem;
+  String? get shopsProblem => _shopsProblem;
+
+  Future<void> _refreshShops() async {
     final String? uid = user?.uid;
     if (uid == null) return;
     _shops = await _registry.shopsOf(uid);
-    const GetOptions server = GetOptions(source: Source.server);
-    const Duration limit = Duration(seconds: 15);
+    notifyListeners();
     try {
-      final list = await _myShops(uid).get(server).timeout(limit);
-      for (final entry in list.docs) {
-        final ShopInfo? info = await _fetchShop(entry.id).timeout(limit);
+      final list = await _online(
+        () => _myShops(uid).get(const GetOptions(source: Source.server)),
+      );
+      // All at the same time, not one after the other.
+      final List<(String, ShopInfo?)> found = await _online(
+        () => Future.wait([
+          for (final entry in list.docs)
+            _fetchShop(entry.id).then((info) => (entry.id, info)),
+        ]),
+      );
+      for (final (String id, ShopInfo? info) in found) {
         if (info == null) {
-          await _registry.markRemoved(entry.id, uid);
+          await _registry.markRemoved(id, uid);
         } else {
           await _registry.saveShop(uid, info);
         }
       }
       _shopsUnknown = false;
-    } catch (error) {
-      debugPrint('Could not fetch my shops: $error');
+      _shopsProblem = null;
+    } catch (error, stack) {
+      logError('My shops (${cloudErrorCode(error)})', error, stack);
+      _shopsProblem = await explainCloudError(error);
       _shopsUnknown = true;
     }
     _shops = await _registry.shopsOf(uid);
-    notifyListeners();
   }
 
   /// A shop I am a member of, or null if I am not (any more).
@@ -597,19 +673,22 @@ class ShopSync extends ChangeNotifier {
   /// Makes a new, empty shop and opens it. Needs internet (to get a join
   /// code nobody else has). Nothing on the phone is moved: that is asked
   /// afterwards, on its own screen.
+  ///
+  /// Safe to repeat: the shop's id is written down BEFORE it is sent, and
+  /// every new try uses the same id until the shop is open. So a try whose
+  /// answer got lost (or that arrives late) can never make a second shop.
   Future<void> createShop(ShopInfo details) async {
     _requireReady();
     final User me = user!;
-    // If an earlier try was cut off after the shop was made, open that
-    // one instead of making a second shop.
-    final String noteKey = 'creating.${me.uid}';
-    final String? earlier = await _registry.note(noteKey);
-    ShopInfo? shop = earlier == null
-        ? null
-        : await _fetchShop(earlier).timeout(const Duration(seconds: 20));
+    final String? earlier = await _registry.note(_creatingKey(me.uid));
+    ShopInfo? shop;
+    if (earlier != null) {
+      shop = await _online(() => _fetchShop(earlier));
+      if (shop != null) shop = await _withNewDetails(shop, details);
+    }
     if (shop == null) {
-      final String id = _fs.collection('shops').doc().id;
-      await _registry.setNote(noteKey, id);
+      final String id = earlier ?? _fs.collection('shops').doc().id;
+      await _registry.setNote(_creatingKey(me.uid), id);
       shop = await _makeShop(id, details, me);
     }
     await _switchTo(
@@ -619,7 +698,24 @@ class ShopSync extends ChangeNotifier {
         await _store.setMeta('guide', '1');
       },
     );
-    await _registry.setNote(noteKey, null);
+  }
+
+  /// Remembers the id of the shop being made, per account.
+  static String _creatingKey(String uid) => 'creating.$uid';
+
+  /// The earlier try did make the shop, but the form may have been
+  /// changed since: what is typed now counts.
+  Future<ShopInfo> _withNewDetails(ShopInfo made, ShopInfo typed) async {
+    final ShopInfo wanted = made.copyWith(
+      name: typed.name,
+      ownerName: typed.ownerName,
+      phone: typed.phone,
+      city: typed.city,
+      logo: typed.logo,
+    );
+    if (mapEquals(made.toCloudDetails(), wanted.toCloudDetails())) return made;
+    await _online(() => _shopDoc(made.id).update(wanted.toCloudDetails()));
+    return wanted;
   }
 
   Future<ShopInfo> _makeShop(String shopId, ShopInfo details, User me) async {
@@ -630,31 +726,35 @@ class ShopSync extends ChangeNotifier {
       try {
         // A transaction (not a batch): without internet it fails now,
         // instead of quietly making the shop some hours later.
-        await _fs
-            .runTransaction((tx) async {
-              tx.set(_shopDoc(shopId), {
-                ...details.toCloudDetails(),
-                'ownerUid': me.uid,
-                'joinCode': code,
-                'createdAt': FieldValue.serverTimestamp(),
-              });
-              tx.set(_shopDoc(shopId).collection('members').doc(me.uid), {
-                'name': details.ownerName.isEmpty
-                    ? _defaultName
-                    : _short(details.ownerName),
-                'email': me.email,
-                'role': 'owner',
-                'joinedAt': FieldValue.serverTimestamp(),
-                'addedBy': me.uid,
-              });
-              tx.set(_fs.collection('joinCodes').doc(code), {'shopId': shopId});
-              tx.set(_myShops(me.uid).doc(shopId), {
-                'at': FieldValue.serverTimestamp(),
-              });
-            })
-            .timeout(const Duration(seconds: 20));
+        await _online(
+          () => _fs.runTransaction((tx) async {
+            tx.set(_shopDoc(shopId), {
+              ...details.toCloudDetails(),
+              'ownerUid': me.uid,
+              'joinCode': code,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+            tx.set(_shopDoc(shopId).collection('members').doc(me.uid), {
+              'name': details.ownerName.isEmpty
+                  ? _defaultName
+                  : _short(details.ownerName),
+              'email': me.email,
+              'role': 'owner',
+              'joinedAt': FieldValue.serverTimestamp(),
+              'addedBy': me.uid,
+            });
+            tx.set(_fs.collection('joinCodes').doc(code), {'shopId': shopId});
+            tx.set(_myShops(me.uid).doc(shopId), {
+              'at': FieldValue.serverTimestamp(),
+            });
+          }),
+        );
       } on FirebaseException catch (error) {
-        if (error.code == 'permission-denied' && attempt < 3) continue;
+        if (error.code != 'permission-denied') rethrow;
+        // Refused because an earlier, late try has made it after all?
+        final ShopInfo? made = await _online(() => _fetchShop(shopId));
+        if (made != null) return _withNewDetails(made, details);
+        if (attempt < 1) continue; // or the code was taken
         rethrow;
       }
       return ShopInfo(
@@ -682,11 +782,12 @@ class ShopSync extends ChangeNotifier {
     _requireReady();
     final User me = user!;
     final String code = rawCode.trim().toUpperCase();
-    final DocumentSnapshot<Map<String, dynamic>> codeDoc = await _fs
-        .collection('joinCodes')
-        .doc(code)
-        .get(const GetOptions(source: Source.server))
-        .timeout(const Duration(seconds: 20));
+    final DocumentSnapshot<Map<String, dynamic>> codeDoc = await _online(
+      () => _fs
+          .collection('joinCodes')
+          .doc(code)
+          .get(const GetOptions(source: Source.server)),
+    );
     final String? shopId = codeDoc.data()?['shopId'] as String?;
     if (shopId == null) {
       throw const ShopSyncException(
@@ -694,7 +795,7 @@ class ShopSync extends ChangeNotifier {
       );
     }
     // Already a member (e.g. after reinstalling)? Then go straight in.
-    final ShopInfo? mine = await _fetchShop(shopId);
+    final ShopInfo? mine = await _online(() => _fetchShop(shopId));
     if (mine != null) return _enterJoinedShop(mine);
 
     await _shopDoc(shopId)

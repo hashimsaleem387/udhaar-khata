@@ -105,10 +105,8 @@ class _MyShopsScreenState extends State<MyShopsScreen>
         Card(
           child: ListTile(
             leading: const Icon(Icons.cloud_off_outlined),
-            title: const Text('No internet'),
-            subtitle: const Text(
-              'Some of your shops may be missing here. Connect and try again.',
-            ),
+            title: const Text('Some of your shops may be missing here'),
+            subtitle: Text(_sync.shopsProblem ?? 'Please try again.'),
             trailing: IconButton(
               tooltip: 'Try again',
               icon: const Icon(Icons.refresh),
@@ -116,6 +114,12 @@ class _MyShopsScreenState extends State<MyShopsScreen>
             ),
           ),
         ),
+        gap,
+      ],
+      if (_sync.isFindingShops) ...[
+        Text('Looking for your shops…', style: AppTextStyles.small),
+        const SizedBox(height: AppSpacing.sm),
+        const LinearProgressIndicator(),
         gap,
       ],
       if (shops.isEmpty) ...[
@@ -195,7 +199,10 @@ class _MyShopsScreenState extends State<MyShopsScreen>
       ],
       const SizedBox(height: AppSpacing.lg),
       FilledButton.icon(
-        onPressed: busy ? null : _create,
+        // Not before we know the shops this account has already.
+        onPressed: busy || (shops.isEmpty && _sync.isFindingShops)
+            ? null
+            : _create,
         icon: const Icon(Icons.add_business_outlined),
         label: Text(shops.isEmpty ? 'Create my shop' : 'Create another shop'),
         style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),

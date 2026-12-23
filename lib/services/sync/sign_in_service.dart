@@ -32,9 +32,13 @@ class SignInService {
       if (error.code == GoogleSignInExceptionCode.canceled) return false;
       rethrow;
     }
-    await FirebaseAuth.instance.signInWithCredential(
-      GoogleAuthProvider.credential(idToken: account.authentication.idToken),
-    );
+    await FirebaseAuth.instance
+        .signInWithCredential(
+          GoogleAuthProvider.credential(
+            idToken: account.authentication.idToken,
+          ),
+        )
+        .timeout(const Duration(seconds: 25));
     return true;
   }
 

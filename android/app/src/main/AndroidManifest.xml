@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Needed in release builds so google_fonts can download the Inter font. -->
+    <!-- Needed for signing in and syncing the shop. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Lets the app ask for the fingerprint/face/PIN (app lock, reveal amounts). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
@@ -15,7 +15,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="Udhaar Khata"
-        android:name="${applicationName}"
+        android:name=".UdhaarApp"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
