@@ -235,7 +235,7 @@ class ShopSync extends ChangeNotifier {
       return 'Not allowed: this phone may no longer be in the shop';
     }
     if (text.contains('unavailable') || text.contains('network')) {
-      return 'No internet: changes are safe on the phone';
+      return 'Cloud not reached yet: changes are safe on the phone';
     }
     if (text.contains('unauthenticated')) return 'Please sign in again';
     if (text.contains('resource-exhausted')) {
@@ -416,6 +416,15 @@ class ShopSync extends ChangeNotifier {
     } catch (error) {
       debugPrint('Could not reconnect: $error');
     }
+  }
+
+  /// "Retry" for the sync itself, e.g. when a khata does not arrive.
+  Future<void> retrySync() async {
+    _requireReady();
+    _cloudFailed = true;
+    await _wakeCloud();
+    await _startListening();
+    notifyListeners();
   }
 
   /// Runs an online step: connects first if the last one failed, and

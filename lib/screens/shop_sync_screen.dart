@@ -147,10 +147,15 @@ class _ShopSyncScreenState extends State<ShopSyncScreen>
           icon: Icons.cloud_off_outlined,
           title: 'Sync is not available here',
           text: _sync.isSupported
-              ? 'Firebase could not start. Check the internet and open the '
-                    'app again.'
+              ? 'Sign-in could not start. Your khata still works on this '
+                    'phone.'
               : 'Sync works in the Android app and on the web.',
         ),
+        if (_sync.isSupported)
+          OutlinedButton(
+            onPressed: busy ? null : () => run(_sync.retryStart),
+            child: const Text('Try again'),
+          ),
       ];
     } else if (!_sync.inShop) {
       children = _noShopView();

@@ -4,6 +4,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../services/sync/shop_sync.dart';
+import '../widgets/sync_job.dart';
 import 'app_shell.dart';
 import 'first_customer_guide.dart';
 import 'move_khata_screen.dart';
@@ -22,7 +23,7 @@ class RootGate extends StatefulWidget {
   State<RootGate> createState() => _RootGateState();
 }
 
-class _RootGateState extends State<RootGate> {
+class _RootGateState extends State<RootGate> with SyncJob {
   final ShopSync _sync = ShopSync.instance;
 
   /// "Open now" while the khata is still arriving.
@@ -73,6 +74,7 @@ class _RootGateState extends State<RootGate> {
               : 'This needs internet, and happens only once.',
           actionLabel: 'Open now, load in the background',
           onAction: () => setState(() => _openedEarly = _sync.session),
+          onRetry: busy ? null : () => run(_sync.retrySync),
         );
       }
       if (_sync.askMove && _sync.isLoaded) return const MoveKhataScreen();
@@ -92,8 +94,15 @@ class _Waiting extends StatelessWidget {
   final String? note;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final VoidCallback? onRetry;
 
-  const _Waiting(this.text, {this.note, this.actionLabel, this.onAction});
+  const _Waiting(
+    this.text, {
+    this.note,
+    this.actionLabel,
+    this.onAction,
+    this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +130,11 @@ class _Waiting extends StatelessWidget {
                 ],
                 if (actionLabel != null) ...[
                   const SizedBox(height: AppSpacing.lg),
+                  OutlinedButton(
+                    onPressed: onRetry,
+                    child: const Text('Retry'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
                   TextButton(onPressed: onAction, child: Text(actionLabel!)),
                 ],
               ],
