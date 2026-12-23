@@ -169,8 +169,10 @@ lists, segments).
   marked (`deletedAt`) and can be brought back from My shops.
 - **Phone number sign-in** is built but off
   (`core/config/app_config.dart`, `PHONE_LOGIN`): SMS costs money.
-- **End-to-end test**: `integration_test/shops_test.dart`, only on an
-  Android emulator with the local Firebase emulators.
+- **End-to-end test**: `integration_test/shops_test.dart`, run with
+  `tool/e2e.sh`: a separate test app and the local Firebase emulators.
+- **Web**: Google sign-in opens in a pop-up; `web/offline.js` keeps the
+  app's files so it opens without internet.
 
 ## Sync between two phones (Firestore)
 
