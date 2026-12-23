@@ -117,15 +117,42 @@ class SyncStore {
   /// Turns waiting outbox lines into entry versions (the history), and
   /// returns what to send to Firestore. When not in a shop nothing is
   /// sent, but entry versions are still made, so history always works.
-  Future<List<CloudWrite>> drainOutbox({required bool inShop}) async {
+  ///
+  /// Works in small parts: after a big khata arrives there can be many
+  /// thousands of lines, and in one go every screen and every save would
+  /// have to wait for the last one. [onPart] gets each part as soon as it
+  /// is ready, so nothing done waits for the rest.
+  Future<List<CloudWrite>> drainOutbox({
+    required bool inShop,
+    void Function(List<CloudWrite> part)? onPart,
+  }) async {
     final Database db = await _db.database;
     final List<CloudWrite> writes = [];
-    await db.transaction((txn) async {
+    while (true) {
+      final List<CloudWrite> part = [];
+      if (!await _drainPart(db, part, inShop: inShop)) return writes;
+      if (part.isNotEmpty) onPart?.call(part);
+      writes.addAll(part);
+    }
+  }
+
+  /// How many outbox lines are done before others get their turn. (Saving
+  /// an entry takes several turns, so each must be very short.)
+  static const int _partSize = 8;
+
+  /// Does the oldest lines. False when there were none left.
+  Future<bool> _drainPart(
+    Database db,
+    List<CloudWrite> writes, {
+    required bool inShop,
+  }) {
+    return db.transaction((txn) async {
       final List<Map<String, Object?>> rows = await txn.query(
         'sync_outbox',
         orderBy: 'seq',
+        limit: _partSize,
       );
-      if (rows.isEmpty) return;
+      if (rows.isEmpty) return false;
 
       // Many lines for the same row (e.g. saved, then linked to its
       // promise) become one: the newest wins.
@@ -171,8 +198,8 @@ class SyncStore {
         where: 'seq <= ?',
         whereArgs: [rows.last['seq']],
       );
+      return true;
     });
-    return writes;
   }
 
   /// Saves a new version of an entry if it really changed since its last

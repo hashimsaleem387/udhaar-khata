@@ -12,6 +12,7 @@ import 'package:udhaar_khata/data/app_database.dart';
 import 'package:udhaar_khata/data/customer_cache.dart';
 import 'package:udhaar_khata/firebase_options.dart';
 import 'package:udhaar_khata/main.dart' as app;
+import 'package:udhaar_khata/screens/customers_directory_screen.dart';
 import 'package:udhaar_khata/screens/entry_form_screen.dart';
 import 'package:udhaar_khata/widgets/customer_tile.dart';
 
@@ -178,24 +179,16 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await until(() => find.text('Customers').evaluate().isNotEmpty);
       await tester.tap(find.text('Customers').last);
+      final Finder list = find.descendant(
+        of: find.byType(CustomersDirectoryScreen),
+        matching: find.byType(ListView),
+      );
       final int tab = await until(
-        () => find
-            .textContaining('Sample Customer')
-            .hitTestable()
-            .evaluate()
-            .isNotEmpty,
+        () => list.hitTestable().evaluate().isNotEmpty,
       );
       report('Customers tab opens', '$tab ms');
       await tester.pump(const Duration(seconds: 1));
-      await scroll(
-        'customers',
-        find
-            .ancestor(
-              of: find.textContaining('Sample Customer').hitTestable().first,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await scroll('customers', list.last);
       report('done', 'yes');
     },
     timeout: const Timeout(Duration(minutes: 4)),

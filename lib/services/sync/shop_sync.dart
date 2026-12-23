@@ -1232,8 +1232,7 @@ class ShopSync extends ChangeNotifier {
   /// Sends this phone's waiting changes now.
   Future<void> flushNow() => _locked(() async {
     try {
-      final List<CloudWrite> writes = await _store.drainOutbox(inShop: inShop);
-      if (writes.isNotEmpty) _push(writes);
+      await _store.drainOutbox(inShop: inShop, onPart: _push);
     } catch (error) {
       debugPrint('Sync: could not send changes: $error');
     }

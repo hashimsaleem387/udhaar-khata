@@ -9,6 +9,7 @@ import 'package:udhaar_khata/data/customer_repository.dart';
 import 'package:udhaar_khata/data/data_changes.dart';
 import 'package:udhaar_khata/data/ledger_repository.dart';
 import 'package:udhaar_khata/data/reload_on_change.dart';
+import 'package:udhaar_khata/data/sync_store.dart';
 import 'package:udhaar_khata/models/customer.dart';
 import 'package:udhaar_khata/models/ledger_entry.dart';
 import 'package:udhaar_khata/services/analytics_service.dart';
@@ -16,6 +17,54 @@ import 'package:udhaar_khata/services/analytics_service.dart';
 /// The quick ways must give the same answers as the slow, simple ones.
 void main() {
   sqfliteFfiInit();
+
+  test('a big khata becoming history never blocks the screens', () async {
+    final AppDatabase db = AppDatabase(
+      factoryOverride: databaseFactoryFfi,
+      pathOverride: inMemoryDatabasePath,
+    );
+    addTearDown(db.close);
+    final Database raw = await db.database;
+    final String at = DateTime(2026, 12).toIso8601String();
+    final Batch batch = raw.batch();
+    for (int c = 1; c <= 100; c++) {
+      batch.insert('customers', {
+        'id': c,
+        'name': 'Sample $c',
+        'created_at': at,
+      });
+      for (int e = 0; e < 10; e++) {
+        batch.insert('ledger_entries', {
+          'customer_id': c,
+          'type': 'creditGiven',
+          'amount_paisa': 100 * (e + 1),
+          'created_at': at,
+        });
+      }
+    }
+    await batch.commit(noResult: true);
+
+    bool finished = false;
+    int parts = 0;
+    final Future<List<CloudWrite>> work = SyncStore(db)
+        .drainOutbox(inShop: true, onPart: (_) => parts++)
+        .whenComplete(() => finished = true);
+    // Home asks for its list while that is going on.
+    expect(await CustomerRepository(db).getCustomers(), hasLength(100));
+    expect(finished, isFalse, reason: 'the list did not wait for it all');
+
+    final List<CloudWrite> sent = await work;
+    expect(parts, greaterThan(10));
+    expect(sent, hasLength(1100), reason: '100 customers + 1000 entries');
+    expect({for (final w in sent) '${w.collection}/${w.id}'}, hasLength(1100));
+    expect(
+      (await raw.rawQuery(
+        'SELECT COUNT(DISTINCT entry_uid) AS n FROM entry_versions',
+      )).single['n'],
+      1000,
+    );
+    expect(await raw.query('sync_outbox'), isEmpty);
+  });
 
   test(
     'one customer\'s scores are the same as when scoring everyone',
