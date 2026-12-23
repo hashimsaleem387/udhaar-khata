@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/net/internet_check.dart';
 import '../../core/utils/safe_log.dart';
 import '../../data/app_database.dart';
 import '../../data/data_changes.dart';
@@ -429,13 +430,27 @@ class ShopSync extends ChangeNotifier {
 
   /// Runs an online step: connects first if the last one failed, and
   /// never waits longer than [_limit].
+  ///
+  /// Just after a break, Firestore can say "offline" at once although the
+  /// internet is back. So it is tried again until the time is up, unless
+  /// there really is no internet. (Every step here is safe to repeat.)
   Future<T> _online<T>(Future<T> Function() step) async {
-    await _wakeCloud();
-    try {
-      return await step().timeout(_limit);
-    } catch (error) {
-      if (mayBeNetwork(error)) _cloudFailed = true;
-      rethrow;
+    final Stopwatch watch = Stopwatch()..start();
+    while (true) {
+      await _wakeCloud();
+      try {
+        final Duration left = _limit - watch.elapsed;
+        return await step().timeout(left.isNegative ? Duration.zero : left);
+      } catch (error) {
+        if (mayBeNetwork(error)) _cloudFailed = true;
+        if (cloudErrorCode(error) != 'unavailable' ||
+            watch.elapsed > _limit - const Duration(seconds: 2) ||
+            !await hasInternet()) {
+          rethrow;
+        }
+        debugPrint('Cloud not reached, connecting again');
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
     }
   }
 
