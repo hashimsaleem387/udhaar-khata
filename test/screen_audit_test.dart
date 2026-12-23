@@ -12,7 +12,14 @@ import 'package:udhaar_khata/models/customer.dart';
 import 'package:udhaar_khata/models/entry_item.dart';
 import 'package:udhaar_khata/models/ledger_entry.dart';
 import 'package:udhaar_khata/models/payment_promise.dart';
+import 'package:udhaar_khata/data/khata_merge.dart';
 import 'package:udhaar_khata/screens/app_shell.dart';
+import 'package:udhaar_khata/screens/first_customer_guide.dart';
+import 'package:udhaar_khata/screens/my_shops_screen.dart';
+import 'package:udhaar_khata/screens/shop_form_screen.dart';
+import 'package:udhaar_khata/screens/shop_sync_screen.dart';
+import 'package:udhaar_khata/screens/sign_in_screen.dart';
+import 'package:udhaar_khata/widgets/khata_compare_table.dart';
 import 'package:udhaar_khata/screens/backup_screen.dart';
 import 'package:udhaar_khata/screens/bulk_due_settings_screen.dart';
 import 'package:udhaar_khata/screens/bulk_reminder_screen.dart';
@@ -209,6 +216,20 @@ void main() {
     'Privacy settings': () => const PrivacySettingsScreen(),
     'Backup': () => const BackupScreen(),
     'Shop details': () => const ShopDetailsScreen(),
+    'Sign in': () => const SignInScreen(),
+    'My shops': () => const MyShopsScreen(),
+    'Shop & staff': () => const ShopSyncScreen(),
+    'Create a shop': () => const ShopFormScreen(),
+    'First customer guide': () => const FirstCustomerGuide(),
+    'Khata numbers side by side': () => const Scaffold(
+      body: KhataCompareTable(
+        columns: {
+          'Before': _bigKhata,
+          'In shop': _bigKhata,
+          'In cloud': _bigKhata,
+        },
+      ),
+    ),
   };
 
   // Every screen in the light look, and again in the dark look:
@@ -314,6 +335,12 @@ void main() {
     }
   }
 }
+
+const KhataTotals _bigKhata = KhataTotals(
+  customers: 12345,
+  entries: 1234567,
+  balancePaisa: 123456789000,
+);
 
 /// A blank page with one button that opens a sheet.
 Widget opener(void Function(BuildContext) open) => Scaffold(

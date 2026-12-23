@@ -5,6 +5,7 @@ import '../core/theme/app_text_styles.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import 'backup_screen.dart';
+import 'my_shops_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'reminder_rules_screen.dart';
 import 'shop_details_screen.dart';
@@ -36,9 +37,15 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         children: [
           tile(
+            Icons.store_outlined,
+            'My shops',
+            'Open another shop, create one or join one',
+            const MyShopsScreen(),
+          ),
+          tile(
             Icons.groups_2_outlined,
-            'Shop & sync',
-            "Share this khata with your brother's phone",
+            'Shop & staff',
+            'Staff, join code and sync',
             const ShopSyncScreen(),
           ),
           tile(
@@ -77,9 +84,9 @@ class SettingsScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Text(
-              'With Shop & sync on, your khata is also kept safe in the '
-              'cloud. Without it, everything stays on this phone: make a '
-              'backup now and then.',
+              'In a shop, your khata is also kept safe in the cloud. Without '
+              'a shop, everything stays on this phone: make a backup now and '
+              'then.',
               style: AppTextStyles.small,
             ),
           ),

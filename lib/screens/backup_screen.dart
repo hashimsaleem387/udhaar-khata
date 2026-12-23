@@ -12,6 +12,7 @@ import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
 import '../data/backup_repository.dart';
 import '../data/data_changes.dart';
+import '../data/khata_merge.dart';
 import '../data/schema.dart';
 import '../models/app_settings.dart';
 import '../services/backup_format.dart';
@@ -20,6 +21,7 @@ import '../services/privacy_controller.dart';
 import '../services/settings_controller.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/khata_compare_table.dart';
 
 /// Backup and restore.
 /// - Back up: every customer, entry, promise, reminder and setting goes
@@ -81,14 +83,10 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _restore() async {
     if (_busy) return;
-    // In a shared shop, a restore on one phone would fight with the
-    // khata in the cloud (and on the other phone).
-    if (ShopSync.instance.inShop) {
-      _show(
-        'This phone shares its khata with the shop, which is already '
-        'kept safe in the cloud. To restore an old backup, first stop '
-        'syncing in Settings → Shop & sync.',
-      );
+    // In a shop, only the owner may bring a whole khata in.
+    final bool inShop = ShopSync.instance.shop != null;
+    if (inShop && !ShopSync.instance.isOwner) {
+      _show('Only the shop owner can restore a backup.');
       return;
     }
     setState(() => _busy = true);
@@ -102,6 +100,10 @@ class _BackupScreenState extends State<BackupScreen> {
         text,
         currentSchemaVersion: schemaVersion,
       );
+      if (inShop) {
+        await _addToShop(KhataSource(backup));
+        return;
+      }
       final now = await BackupRepository.instance.currentCounts();
       if (!mounted) return;
       final bool sure = await showConfirmDialog(
@@ -123,6 +125,10 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mounted) _show('Restored: ${backup.description}');
     } on BackupException catch (error) {
       if (mounted) _show(error.message);
+    } on ShopSyncException catch (error) {
+      if (mounted) _show(error.message);
+    } on KhataMismatchException catch (error) {
+      if (mounted) _show('$error');
     } catch (error, stack) {
       logError('Restore failed', error, stack);
       if (mounted) {
@@ -131,6 +137,56 @@ class _BackupScreenState extends State<BackupScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// In a shop, a backup is ADDED: what is already there stays, and
+  /// nothing is added twice.
+  Future<void> _addToShop(KhataSource source) async {
+    if (!mounted) return;
+    final String shop = ShopSync.instance.shopName ?? 'the shop';
+    final bool sure = await showConfirmDialog(
+      context,
+      title: 'Add this backup to $shop?',
+      message:
+          '${source.tables.description}.\n\n'
+          'Customers and entries that are missing in the shop are added. '
+          'Nothing is added twice, and newer changes in the shop stay.',
+      confirmText: 'Add',
+    );
+    if (!sure) return;
+    final KhataMergeResult result = await ShopSync.instance.addKhata(source);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Backup restored'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KhataCompareTable(
+                columns: {'In backup': result.before, 'In shop': result.after},
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'New: ${result.newCustomers} customers, '
+                '${result.newEntries} entries.'
+                '${result.keptNewer > 0 ? ' ${result.keptNewer} newer '
+                          'changes in the shop were kept.' : ''}',
+                style: AppTextStyles.small,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -219,9 +275,13 @@ class _BackupScreenState extends State<BackupScreen> {
                       Text('Restore', style: AppTextStyles.bodyBold),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        'Choose a backup file. It is checked first; then it '
-                        'replaces everything on this phone. Use it on a new '
-                        'phone, or to go back to an older backup.',
+                        ShopSync.instance.shop != null
+                            ? 'Choose a backup file. It is checked first; '
+                                  'then what is missing is added to the shop. '
+                                  'Nothing is added twice.'
+                            : 'Choose a backup file. It is checked first; '
+                                  'then it replaces everything on this phone. '
+                                  'Use it to go back to an older backup.',
                         style: AppTextStyles.small,
                       ),
                       const SizedBox(height: AppSpacing.md),

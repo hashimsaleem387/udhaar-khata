@@ -327,27 +327,6 @@ void main() {
     expect(await bhai.store.unsentWrites('uid-bhai'), isEmpty);
   });
 
-  test('a backup is saved before the first upload, only once', () async {
-    await customerWithEntries(me, 'Zahid', 1);
-    expect(await me.store.firstUploadBackupAt(), isNull);
-    await me.store.backupBeforeFirstUpload('{"first": true}');
-    expect(await me.store.firstUploadBackupAt(), isNotNull);
-    expect(
-      File(join(tempDir.path, SyncStore.backupDbName)).existsSync(),
-      isTrue,
-    );
-    expect(
-      String.fromCharCodes((await me.store.firstUploadBackup())!),
-      '{"first": true}',
-    );
-    // A later upload never overwrites the first backup.
-    await me.store.backupBeforeFirstUpload('{"second": true}');
-    expect(
-      String.fromCharCodes((await me.store.firstUploadBackup())!),
-      '{"first": true}',
-    );
-  });
-
   // ------------------------------------------- two phones, both offline
 
   test(

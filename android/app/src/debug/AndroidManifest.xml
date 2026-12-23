@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: lets tests reach the local Firebase emulators,
+         which have no https. Release builds stay https-only. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

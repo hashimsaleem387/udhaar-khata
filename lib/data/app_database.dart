@@ -3,6 +3,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import 'khata_registry.dart';
 import 'schema.dart';
 
 /// Opens the app's database on the phone (or in the browser on the web),
@@ -11,19 +12,30 @@ import 'schema.dart';
 /// Use the one shared copy: `AppDatabase.instance`.
 /// Tests make their own copy with a test database factory and path.
 class AppDatabase {
-  AppDatabase({this.factoryOverride, this.pathOverride});
+  AppDatabase({this.factoryOverride, this.pathOverride}) : _file = null;
 
-  /// The one copy the app uses.
+  /// One fixed file (e.g. the phone khata while a shop is open).
+  /// Close it when done.
+  AppDatabase.file(String this._file)
+    : factoryOverride = null,
+      pathOverride = null;
+
+  /// The one copy the app uses. It opens the khata that is open now (see
+  /// [KhataRegistry]). To switch khata: change the registry, then
+  /// [close]; the next use opens the new file.
   static final AppDatabase instance = AppDatabase();
 
-  /// File name of the database.
-  static const String fileName = 'udhaar_khata.db';
+  /// Null = whichever khata is open now.
+  final String? _file;
+
+  Future<String> _fileName() async =>
+      _file ?? await KhataRegistry.instance.activeFile();
 
   /// Before an upgrade, the old database is copied to a file named after
   /// its version (e.g. "udhaar_khata_backup_v2.db"), so the data can be
   /// recovered even if something goes badly wrong.
-  static String backupFileName(int oldVersion) =>
-      'udhaar_khata_backup_v$oldVersion.db';
+  static String backupFileName(String file, int oldVersion) =>
+      '${basenameWithoutExtension(file)}_backup_v$oldVersion.db';
 
   /// Only set by tests: a different database engine and file to use.
   final DatabaseFactory? factoryOverride;
@@ -91,6 +103,14 @@ class AppDatabase {
     if (opening != null) await (await opening).close();
   }
 
+  /// Deletes this database's file. Only for temporary files.
+  Future<void> deleteFile() async {
+    await close();
+    await _databaseFactory.deleteDatabase(
+      pathOverride ?? await _filePath(await _fileName()),
+    );
+  }
+
   /// Which "engine" to use: SQLite in WebAssembly on the web, the normal
   /// sqflite on Android/iOS, or the one a test passed in.
   DatabaseFactory get _databaseFactory =>
@@ -104,7 +124,7 @@ class AppDatabase {
 
   Future<Database> _open() async {
     final DatabaseFactory factory = _databaseFactory;
-    final String path = pathOverride ?? await _filePath(fileName);
+    final String path = pathOverride ?? await _filePath(await _fileName());
 
     await _backupIfUpgrading(factory, path);
 
@@ -128,8 +148,9 @@ class AppDatabase {
   /// a restore, so the old data can still be recovered if needed.
   Future<void> saveCopyAs(String name) async {
     final DatabaseFactory factory = _databaseFactory;
-    final String? testPath = pathOverride;
-    final String path = testPath ?? await _filePath(fileName);
+    final String path = pathOverride ?? await _filePath(await _fileName());
+    // Make sure the newest changes are in the main file.
+    await (await database).rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     final Uint8List bytes = await factory.readDatabaseBytes(path);
     await factory.writeDatabaseBytes(await _siblingPath(name), bytes);
   }
@@ -185,7 +206,7 @@ class AppDatabase {
 
       final Uint8List bytes = await factory.readDatabaseBytes(path);
       await factory.writeDatabaseBytes(
-        await _filePath(backupFileName(oldVersion)),
+        await _filePath(backupFileName(path, oldVersion)),
         bytes,
       );
       debugPrint('Database v$oldVersion backed up before upgrading.');

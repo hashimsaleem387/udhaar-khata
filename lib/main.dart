@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
 import 'models/app_settings.dart';
-import 'screens/app_shell.dart';
+import 'screens/root_gate.dart';
 import 'services/auth_service.dart';
 import 'services/background_tasks.dart';
 import 'services/notification_router.dart';
@@ -25,6 +25,8 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   // Needed before using plugins (the database) before `runApp`.
   WidgetsFlutterBinding.ensureInitialized();
+  // Which khata is open on this phone?
+  await ShopSync.instance.prepare();
   // Read the settings first, so the app lock and "hide amounts" are
   // right from the very first frame.
   await SettingsController.instance.load();
@@ -193,7 +195,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       builder: (context, child) => AppLockGate(
         child: PhoneWidth(child: child ?? const SizedBox.shrink()),
       ),
-      home: const AppShell(),
+      home: const RootGate(),
     );
   }
 }

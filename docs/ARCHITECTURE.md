@@ -145,6 +145,33 @@ dialogs (confirm, reason, bad debt), the app lock gate, and the analytics
 cards in `widgets/analytics/` (aging, trend, overview, insights, action
 lists, segments).
 
+## Accounts and shops
+
+- **One file per shop.** `data/khata_registry.dart` remembers which khatas
+  are on the phone and which one is open. Every shop has its own database
+  file per account; the "phone khata" (`udhaar_khata.db`) is the one that
+  is not in any shop. `AppDatabase.instance` always opens the active file.
+- **First screen**: `screens/root_gate.dart` shows the open khata, or sign
+  in → My shops. A phone that already has a khata can keep using it
+  without signing in.
+- **Switching** (`ShopSync._switchTo`): closes the screens, stops
+  listening, closes the file, opens the other one. `session` goes up, so
+  late answers from the cloud for the old khata are ignored.
+- **Adding a khata to a shop** (`data/khata_merge.dart`) is used for
+  moving the phone khata and for restoring a backup. It matches by uid
+  (twice adds nothing), never overwrites newer changes, and compares
+  customers, entries and balance before saving: if they differ, nothing
+  changes. `services/khata_mover.dart` saves a backup first and afterwards
+  reads the shop back from the cloud to compare again. The old file is
+  kept.
+- **Roles**: owner and staff (stored as `member`). Only the owner edits or
+  deletes the shop and lets people in or out. A deleted shop is only
+  marked (`deletedAt`) and can be brought back from My shops.
+- **Phone number sign-in** is built but off
+  (`core/config/app_config.dart`, `PHONE_LOGIN`): SMS costs money.
+- **End-to-end test**: `integration_test/shops_test.dart`, only on an
+  Android emulator with the local Firebase emulators.
+
 ## Sync between two phones (Firestore)
 
 Both phones keep their own SQLite database, so every screen is fast and
@@ -178,10 +205,9 @@ works offline. Firestore is the shared copy in the middle.
 - **Firebase project**: `udhaar-khata-22658` (free Spark plan, no Cloud
   Functions). Config: `lib/firebase_options.dart`,
   `android/app/google-services.json`, `.firebaserc`.
-- **Joining**: Settings → Shop & sync. The owner's phone creates the shop
-  (a backup is saved on the phone first, then its khata is uploaded) and
-  shows a 6-letter code. The second phone enters the code, which only
-  *asks* to join; the owner taps **Allow**. Only the owner can add or
+- **Joining**: the owner finds a 6-letter code in Settings → Shop & staff.
+  The staff member enters it in My shops, which only *asks* to join; the
+  owner taps **Allow**. Only the owner can add or
   remove members.
 - **Safe upload**: nothing counts as sent until the cloud confirms it
   (`entry_versions.uploaded`, and `sync_meta.confirmedUpTo` for customers
@@ -204,7 +230,7 @@ works offline. Firestore is the shared copy in the middle.
 - A restore checks the file first, keeps a copy of the old database, and
   changes everything in one transaction (all or nothing).
 - No SMS or call-log permissions. The only server is Firebase, and only
-  when Shop & sync is turned on. Messages are only opened for you to send.
+  after signing in. Messages are only opened for you to send.
 
 ## Tests
 `test/` has one file per area (ledger, promises, reminders, scoring,

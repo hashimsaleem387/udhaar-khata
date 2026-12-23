@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -89,6 +88,28 @@ class SyncStore {
   Future<void> setActor(String? uid) async {
     final Database db = await _db.database;
     await db.update('sync_control', {'actor_uid': uid}, where: 'id = 1');
+  }
+
+  Future<String?> actor() async {
+    final Database db = await _db.database;
+    return (await _first(db, 'sync_control', 'id = ?', [1]))?['actor_uid']
+        as String?;
+  }
+
+  /// Is there anything in this khata? (Archived customers count too.)
+  Future<bool> hasCustomers() async {
+    final Database db = await _db.database;
+    return (await db.query('customers', columns: ['id'], limit: 1)).isNotEmpty;
+  }
+
+  Future<bool> hasSetting(String key) async {
+    final Database db = await _db.database;
+    return await _first(db, 'app_settings', 'key = ?', [key]) != null;
+  }
+
+  Future<void> addSetting(String key, String value) async {
+    final Database db = await _db.database;
+    await db.insert('app_settings', {'key': key, 'value': value});
   }
 
   // -------------------------------------------------------------- outbox
@@ -420,82 +441,23 @@ class SyncStore {
     return count;
   }
 
-  /// After leaving a shop: nothing counts as sent any more, so joining a
-  /// shop later sends everything again (safe: no duplicates).
-  Future<void> forgetUploads() async {
-    final Database db = await _db.database;
-    await db.update('entry_versions', {'uploaded': 0});
-    await setMeta(confirmedUpToKey, null);
-  }
-
-  // ------------------------------------------------ backup before upload
-
-  /// File names of the copy saved before the first upload.
-  static const String backupJsonName = 'udhaar_khata_before_first_upload.json';
-  static const String backupDbName = 'udhaar_khata_before_first_upload.db';
-
-  /// Saves a full backup (the normal backup file AND a copy of the
-  /// database) in the app's own storage before anything is uploaded.
-  /// Done only once: later uploads don't overwrite it.
-  Future<void> backupBeforeFirstUpload(String json, {DateTime? now}) async {
-    if (await meta('firstUploadBackupAt') != null) return;
-    await _db.writeFileNextToDatabase(
-      backupJsonName,
-      Uint8List.fromList(utf8.encode(json)),
-    );
-    await _db.saveCopyAs(backupDbName);
-    await setMeta(
-      'firstUploadBackupAt',
-      (now ?? DateTime.now()).toIso8601String(),
-    );
-  }
-
-  /// When the backup before the first upload was saved (null = never).
-  Future<DateTime?> firstUploadBackupAt() async {
-    final String? at = await meta('firstUploadBackupAt');
-    return at == null ? null : DateTime.tryParse(at);
-  }
-
-  /// That backup file (to share it), or null.
-  Future<Uint8List?> firstUploadBackup() =>
-      _db.readFileNextToDatabase(backupJsonName);
-
-  /// How many customers and entries are on this phone.
-  Future<int> localCustomerCount() async {
-    final Database db = await _db.database;
-    return Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM customers'),
-        ) ??
-        0;
-  }
-
-  /// Removes every customer, entry and promise from THIS phone only (used
-  /// when joining a shop and choosing "use the shop's khata"). A copy of
-  /// the database is saved first.
-  Future<void> clearSharedData() async {
-    await _db.saveCopyAs('udhaar_khata_before_join.db');
-    final Database db = await _db.database;
-    await db.transaction((txn) async {
-      await _setApplying(txn, true);
-      await txn.delete('customers'); // entries, promises, reminders too
-      await txn.delete('entry_versions');
-      await txn.delete('sync_outbox');
-      await _setApplying(txn, false);
-    });
-  }
-
   // ------------------------------------------- changes from the other phone
 
   /// Writes documents that came from Firestore into this phone's
   /// database, in one transaction. Each list holds (document id, data).
+  /// [deletedCustomers]: known to be deleted in the cloud. Their entry
+  /// history is still kept, in case the customer comes back.
   Future<ApplyResult> applyBatch({
     List<(String, Map<String, Object?>)> customers = const [],
     List<(String, Map<String, Object?>)> versions = const [],
     List<(String, Map<String, Object?>)> promises = const [],
+    Set<String> deletedCustomers = const {},
   }) async {
     final Database db = await _db.database;
     final Set<int> changed = {};
     final Set<String> missing = {};
+    bool isMissing(Object? uid) =>
+        uid is String && !deletedCustomers.contains(uid);
     await db.transaction((txn) async {
       await _setApplying(txn, true);
       for (final (String uid, Map<String, Object?> doc) in customers) {
@@ -505,12 +467,17 @@ class SyncStore {
       for (final (String uid, Map<String, Object?> doc) in promises) {
         final Object? result = await _applyPromise(txn, uid, doc);
         if (result is int) changed.add(result);
-        if (result is String) missing.add(result);
+        if (isMissing(result)) missing.add(result as String);
       }
       for (final (String uid, Map<String, Object?> doc) in versions) {
-        final Object? result = await _applyVersion(txn, uid, doc);
+        final Object? result = await _applyVersion(
+          txn,
+          uid,
+          doc,
+          customerDeleted: deletedCustomers.contains(doc['customer_uid']),
+        );
         if (result is int) changed.add(result);
-        if (result is String) missing.add(result);
+        if (isMissing(result)) missing.add(result as String);
       }
       for (final int id in changed) {
         if (await _first(txn, 'customers', 'id = ?', [id]) != null) {
@@ -568,7 +535,16 @@ class SyncStore {
     };
     if (values['name'] == null || values['created_at'] == null) return null;
     if (local == null) {
-      return txn.insert('customers', values);
+      final int id = await txn.insert('customers', values);
+      // Deleted here earlier and brought back on another phone (a restored
+      // backup)? Their entries come back from the kept history.
+      for (final Map<String, Object?> row in await txn.rawQuery(
+        'SELECT DISTINCT entry_uid FROM entry_versions WHERE customer_uid = ?',
+        [uid],
+      )) {
+        await writeLatestVersion(txn, row['entry_uid'] as String);
+      }
+      return id;
     }
     await txn.update(
       'customers',
@@ -584,8 +560,9 @@ class SyncStore {
   Future<Object?> _applyVersion(
     DatabaseExecutor txn,
     String versionUid,
-    Map<String, Object?> doc,
-  ) async {
+    Map<String, Object?> doc, {
+    required bool customerDeleted,
+  }) async {
     if (await _first(txn, 'entry_versions', 'version_uid = ?', [versionUid]) !=
         null) {
       return null; // already here
@@ -593,7 +570,7 @@ class SyncStore {
     final String entryUid = doc['entry_uid'] as String;
     final String customerUid = doc['customer_uid'] as String;
     final int? customerId = await _idOf(txn, 'customers', customerUid);
-    if (customerId == null) return customerUid;
+    if (customerId == null && !customerDeleted) return customerUid;
 
     final Map<String, Object?> data = {
       for (final String column in syncedEntryColumns)
@@ -616,7 +593,26 @@ class SyncStore {
     // history and the later one wins.
     final Map<String, Object?>? latest = await _latestVersion(txn, entryUid);
     if (latest?['version_uid'] != versionUid) return null;
+    return writeLatestVersion(txn, entryUid);
+  }
 
+  /// Makes the khata row of an entry equal to its NEWEST version (adds the
+  /// row if it is not there). Returns the customer's local id, or null if
+  /// that customer is not on this phone.
+  static Future<int?> writeLatestVersion(
+    DatabaseExecutor txn,
+    String entryUid,
+  ) async {
+    final Map<String, Object?>? latest = await _latestVersion(txn, entryUid);
+    if (latest == null) return null;
+    final int? customerId = await _idOf(
+      txn,
+      'customers',
+      latest['customer_uid'] as String,
+    );
+    if (customerId == null) return null;
+    final Map<String, Object?> data =
+        jsonDecode(latest['data'] as String) as Map<String, Object?>;
     final String? promiseUid = data['promise_uid'] as String?;
     final Map<String, Object?> values = {
       for (final String column in syncedEntryColumns) column: data[column],
@@ -625,9 +621,9 @@ class SyncStore {
           ? null
           : await _idOf(txn, 'payment_promises', promiseUid),
       'uid': entryUid,
-      'version_uid': versionUid,
-      'updated_by': doc['author_uid'],
-      'updated_at': doc['at'],
+      'version_uid': latest['version_uid'],
+      'updated_by': latest['author_uid'],
+      'updated_at': latest['at'],
     };
     final Map<String, Object?>? existing = await _first(
       txn,
@@ -645,7 +641,7 @@ class SyncStore {
       );
       await txn.insert('ledger_entries', {
         ...values,
-        'created_by': first?['author_uid'] ?? doc['author_uid'],
+        'created_by': first?['author_uid'],
       });
     } else {
       await txn.update(
@@ -772,7 +768,7 @@ class SyncStore {
   Future<void> _setApplying(DatabaseExecutor txn, bool on) =>
       txn.update('sync_control', {'applying': on ? 1 : 0}, where: 'id = 1');
 
-  Future<Map<String, Object?>?> _latestVersion(
+  static Future<Map<String, Object?>?> _latestVersion(
     DatabaseExecutor txn,
     String entryUid,
   ) => _first(txn, 'entry_versions', 'entry_uid = ?', [
@@ -782,10 +778,13 @@ class SyncStore {
   Future<String?> _uidOf(DatabaseExecutor txn, String table, int id) async =>
       (await _first(txn, table, 'id = ?', [id]))?['uid'] as String?;
 
-  Future<int?> _idOf(DatabaseExecutor txn, String table, String uid) async =>
-      (await _first(txn, table, 'uid = ?', [uid]))?['id'] as int?;
+  static Future<int?> _idOf(
+    DatabaseExecutor txn,
+    String table,
+    String uid,
+  ) async => (await _first(txn, table, 'uid = ?', [uid]))?['id'] as int?;
 
-  Future<Map<String, Object?>?> _first(
+  static Future<Map<String, Object?>?> _first(
     DatabaseExecutor txn,
     String table,
     String where,

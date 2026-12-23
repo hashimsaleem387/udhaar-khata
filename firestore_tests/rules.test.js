@@ -1,5 +1,7 @@
 // Tests for firestore.rules: who may read and write what.
 import { test, before, after, beforeEach } from 'node:test';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/firestore';
 import {
   makeEnv, dbOf, assertFails, assertSucceeds,
   OWNER, BROTHER, STRANGER, SHOP, CODE,
@@ -42,7 +44,7 @@ test('a stranger can read nothing of the shop', async () => {
   await assertFails(db.doc(`shops/${SHOP}/customers/c1`).get());
   await assertFails(db.collection(`shops/${SHOP}/entryVersions`).get());
   await assertFails(db.collection(`shops/${SHOP}/joinRequests`).get());
-  await assertFails(db.doc(`users/${OWNER}`).get());
+  await assertFails(db.collection(`users/${OWNER}/shops`).get());
 });
 
 test('a stranger can write nothing in the shop', async () => {
@@ -51,7 +53,7 @@ test('a stranger can write nothing in the shop', async () => {
   await assertFails(db.doc(`shops/${SHOP}/customers/c9`).set(customerDoc(STRANGER)));
   await assertFails(db.doc(`shops/${SHOP}/entryVersions/v9`).set(versionDoc(STRANGER)));
   await assertFails(db.doc(`shops/${SHOP}`).update({ name: 'Mine now' }));
-  await assertFails(db.doc(`users/${STRANGER}`).set({ shopId: SHOP }));
+  await assertFails(db.doc(`users/${STRANGER}/shops/${SHOP}`).set({ at: now() }));
 });
 
 test('a stranger cannot list the join codes', async () => {
@@ -116,7 +118,8 @@ test('after approval the brother is in', async () => {
   const db = dbOf(env, BROTHER);
   await assertSucceeds(db.doc(`shops/${SHOP}`).get());
   await assertSucceeds(db.collection(`shops/${SHOP}/members`).get());
-  await assertSucceeds(db.doc(`users/${BROTHER}`).set({ shopId: SHOP }));
+  await assertSucceeds(db.doc(`users/${BROTHER}/shops/${SHOP}`).set({ at: now() }));
+  await assertSucceeds(db.collection(`users/${BROTHER}/shops`).get());
 });
 
 test('the owner cannot add someone who never asked', async () => {
@@ -131,6 +134,69 @@ test('a refused person stays out', async () => {
   await askToJoin(dbOf(env, STRANGER), STRANGER);
   await assertSucceeds(dbOf(env, OWNER).doc(`shops/${SHOP}/joinRequests/${STRANGER}`).update({ status: 'refused' }));
   await assertFails(dbOf(env, STRANGER).doc(`shops/${SHOP}`).get());
+});
+
+// ------------------------------------------------------- several shops
+
+const SHOP_B = 'shop2';
+
+test('one person can own a shop and work in another; the shops stay apart', async () => {
+  await createShopBatch(dbOf(env, OWNER)); // shop A
+  await createShopBatch(dbOf(env, BROTHER), { shop: SHOP_B, code: 'XYZ789', owner: BROTHER });
+  // The owner of B becomes staff in A.
+  await askToJoin(dbOf(env, BROTHER));
+  await assertSucceeds(approve(dbOf(env, OWNER)));
+  const b = dbOf(env, BROTHER);
+  await assertSucceeds(b.doc(`users/${BROTHER}/shops/${SHOP}`).set({ at: now() }));
+  const mine = await assertSucceeds(b.collection(`users/${BROTHER}/shops`).get());
+  if (mine.size !== 2) throw new Error(`expected 2 shops, got ${mine.size}`);
+  // He reads both; the owner of A sees nothing of B.
+  await assertSucceeds(b.collection(`shops/${SHOP}/customers`).get());
+  await assertSucceeds(b.collection(`shops/${SHOP_B}/customers`).get());
+  const a = dbOf(env, OWNER);
+  await assertFails(a.doc(`shops/${SHOP_B}`).get());
+  await assertFails(a.collection(`shops/${SHOP_B}/customers`).get());
+  await assertFails(a.doc(`shops/${SHOP_B}/customers/c1`).set(customerDoc(OWNER)));
+  // Being owner of B gives him no owner rights in A.
+  await assertFails(b.doc(`shops/${SHOP}`).update({ name: 'X' }));
+  await assertFails(b.doc(`shops/${SHOP}`).update({ deletedAt: now() }));
+});
+
+test('shop details: wrong or extra fields are refused', async () => {
+  await createShopBatch(dbOf(env, OWNER));
+  const shop = dbOf(env, OWNER).doc(`shops/${SHOP}`);
+  await assertSucceeds(shop.update({ city: 'Karachi', logo: 'abc' }));
+  await assertFails(shop.update({ name: '' }));
+  await assertFails(shop.update({ logo: 'x'.repeat(150001) }));
+  await assertFails(shop.update({ adFreeUntil: now() }));
+  await assertFails(shop.update({ joinCode: 'AAAAAA' }));
+});
+
+/** What "Delete shop" sends. */
+function deleteShop(db) {
+  const batch = db.batch();
+  batch.update(db.doc(`shops/${SHOP}`), { deletedAt: now() });
+  batch.delete(db.doc(`shops/${SHOP}/members/${BROTHER}`));
+  batch.delete(db.doc(`joinCodes/${CODE}`));
+  return batch.commit();
+}
+
+test('only the owner deletes the shop; staff lose access, the khata stays', async () => {
+  await shopWithBrother(env);
+  await dbOf(env, OWNER).doc(`shops/${SHOP}/customers/c1`).set(customerDoc(OWNER));
+  await assertFails(deleteShop(dbOf(env, BROTHER)));
+  await assertFails(deleteShop(dbOf(env, STRANGER)));
+  await assertSucceeds(deleteShop(dbOf(env, OWNER)));
+  await assertFails(dbOf(env, BROTHER).collection(`shops/${SHOP}/customers`).get());
+  await assertFails(askToJoin(dbOf(env, STRANGER), STRANGER, 'WRONG1'));
+  // The owner can bring it back, with its join code.
+  const db = dbOf(env, OWNER);
+  const batch = db.batch();
+  batch.update(db.doc(`shops/${SHOP}`), { deletedAt: firebase.firestore.FieldValue.delete() });
+  batch.set(db.doc(`joinCodes/${CODE}`), { shopId: SHOP });
+  await assertSucceeds(batch.commit());
+  const khata = await db.collection(`shops/${SHOP}/customers`).get();
+  if (khata.size !== 1) throw new Error('the khata must still be there');
 });
 
 // ------------------------------------------------------------- members

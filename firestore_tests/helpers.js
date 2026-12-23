@@ -42,7 +42,11 @@ export const dbOf = (env, uid) =>
 export function createShopBatch(db, { shop = SHOP, code = CODE, owner = OWNER } = {}) {
   const batch = db.batch();
   batch.set(db.doc(`shops/${shop}`), {
-    name: 'Kohasar Mart',
+    name: 'Test Mart',
+    ownerName: 'Test Owner',
+    phone: '+923001234567',
+    city: 'Lahore',
+    logo: '',
     ownerUid: owner,
     joinCode: code,
     createdAt: now(),
@@ -55,13 +59,13 @@ export function createShopBatch(db, { shop = SHOP, code = CODE, owner = OWNER } 
     addedBy: owner,
   });
   batch.set(db.doc(`joinCodes/${code}`), { shopId: shop });
-  batch.set(db.doc(`users/${owner}`), { shopId: shop });
+  batch.set(db.doc(`users/${owner}/shops/${shop}`), { at: now() });
   return batch.commit();
 }
 
 /** Brother asks to join with the code (what "Join with a code" sends). */
-export function askToJoin(db, uid = BROTHER, code = CODE) {
-  return db.doc(`shops/${SHOP}/joinRequests/${uid}`).set({
+export function askToJoin(db, uid = BROTHER, code = CODE, shop = SHOP) {
+  return db.doc(`shops/${shop}/joinRequests/${uid}`).set({
     name: 'Ali',
     email: `${uid}@example.com`,
     joinCode: code,

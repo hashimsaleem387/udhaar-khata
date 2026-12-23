@@ -7,19 +7,29 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
-import '../../data/backup_repository.dart';
+import '../../core/config/app_config.dart';
+import '../../data/app_database.dart';
 import '../../data/data_changes.dart';
+import '../../data/khata_merge.dart';
+import '../../data/khata_registry.dart';
 import '../../data/sync_store.dart';
 import '../../firebase_options.dart';
+import '../../models/app_settings.dart';
+import '../../models/shop_info.dart';
+import '../notification_service.dart';
+import '../reminder_scheduler.dart';
+import '../settings_controller.dart';
+import 'sign_in_service.dart';
 
-/// A person in the shop (you, your brother...).
+/// A person in the shop: the owner or a staff member.
 class ShopMember {
   final String uid;
   final String name;
   final String? email;
-  final String role; // 'owner' or 'member'
+
+  /// 'owner' or 'member' (shown as "Staff").
+  final String role;
 
   const ShopMember({
     required this.uid,
@@ -29,6 +39,7 @@ class ShopMember {
   });
 
   bool get isOwner => role == 'owner';
+  String get roleLabel => isOwner ? 'Owner' : 'Staff';
 
   Map<String, Object?> toJson() => {
     'uid': uid,
@@ -69,7 +80,12 @@ enum SyncStatus {
   error,
 }
 
-/// Sign-in, the shared shop, and live sync with the other phone.
+/// The signed-in account, its shops, which khata is open, and live sync
+/// with the other phones of the open shop.
+///
+/// Each shop has its own database file (see KhataRegistry). Opening
+/// another shop closes one file and opens the other, so two khatas can
+/// never be mixed.
 ///
 /// Every screen keeps reading the phone's own database (fast, works
 /// offline). This class only:
@@ -86,6 +102,7 @@ class ShopSync extends ChangeNotifier {
   static final ShopSync instance = ShopSync._();
 
   final SyncStore _store = SyncStore.instance;
+  final KhataRegistry _registry = KhataRegistry.instance;
 
   /// Firebase is only set up for Android (not the web/desktop builds).
   bool get isSupported =>
@@ -97,20 +114,63 @@ class ShopSync extends ChangeNotifier {
   User? get user => _ready ? FirebaseAuth.instance.currentUser : null;
   bool get isSignedIn => user != null;
 
-  String? _shopId;
-  String? get shopId => _shopId;
-  bool get inShop => _shopId != null && isSignedIn;
+  // ---- The open khata ----
 
-  String? _shopName;
-  String? get shopName => _shopName;
+  /// The open shop, or null = the phone khata (not in any shop).
+  ShopInfo? _shop;
+  ShopInfo? get shop => _shop;
+  String? get shopId => _shop?.id;
+  bool get inShop => _shop != null && isSignedIn;
+  String? get shopName => _shop?.name;
+  String? get joinCode => _shop?.joinCode;
 
-  String? _joinCode;
-  String? get joinCode => _joinCode;
+  /// Is this phone's person the owner of the open shop?
+  bool get isOwner => inShop && _shop!.ownerUid == user?.uid;
 
-  String? _ownerUid;
+  /// True once [prepare] / [start] have run.
+  bool _prepared = false;
+  bool get isPrepared => _prepared;
+  bool _started = false;
+  bool get isStarted => _started;
 
-  /// Is this phone's person the owner of the shop?
-  bool get isOwner => inShop && _ownerUid != null && _ownerUid == user?.uid;
+  /// True while one khata is being closed and another opened.
+  bool _switching = false;
+  bool get isSwitching => _switching;
+
+  /// Goes up each time another khata opens. Answers from the cloud that
+  /// belong to an earlier khata are recognised by it, and ignored.
+  int _session = 0;
+  int get session => _session;
+
+  /// Has the whole khata of this shop arrived on this phone once?
+  bool _loaded = true;
+  bool get isLoaded => _loaded;
+
+  /// The phone khata has customers, so it can be opened without a shop.
+  bool _phoneHasKhata = false;
+  bool get phoneHasKhata => _phoneHasKhata;
+
+  /// This shop is open and the phone also has a khata of its own: ask
+  /// what to do with it.
+  bool _askMove = false;
+  bool get askMove => _askMove;
+
+  /// A new, empty shop: show how to add the first customer.
+  bool _showGuide = false;
+  bool get showGuide => _showGuide;
+
+  /// The shops of the signed-in account.
+  List<ShopInfo> _shops = [];
+  List<ShopInfo> get shops => [
+    for (final ShopInfo s in _shops)
+      if (!s.isDeleted) s,
+  ];
+
+  /// Shops I deleted, which can still be brought back.
+  List<ShopInfo> get deletedShops => [
+    for (final ShopInfo s in _shops)
+      if (s.isDeleted && s.isOwner) s,
+  ];
 
   Map<String, ShopMember> _members = {};
   List<ShopMember> get members => _members.values.toList();
@@ -212,45 +272,143 @@ class ShopSync extends ChangeNotifier {
   }
 
   FirebaseFirestore get _fs => FirebaseFirestore.instance;
-  DocumentReference<Map<String, dynamic>> _shop(String id) =>
+  DocumentReference<Map<String, dynamic>> _shopDoc(String id) =>
       _fs.collection('shops').doc(id);
-  DocumentReference<Map<String, dynamic>> get _shopRef => _shop(_shopId!);
+  DocumentReference<Map<String, dynamic>> get _shopRef => _shopDoc(_shop!.id);
+
+  /// "My shops": a list only this account can read.
+  CollectionReference<Map<String, dynamic>> _myShops(String uid) =>
+      _fs.collection('users').doc(uid).collection('shops');
 
   // --------------------------------------------------------------- start
 
-  /// Starts Firebase (works offline) and, if this phone is already in a
-  /// shop, starts syncing. Safe to call when Firebase is not set up: the
-  /// app then simply works on its own, like before.
+  /// Before the first frame, without Firebase or internet: which khata is
+  /// open, and does this phone have one of its own?
+  Future<void> prepare() async {
+    try {
+      await _adoptOldShop();
+      final open = await _registry.active();
+      if (open != null) {
+        _shops = await _registry.shopsOf(open.uid);
+        _shop = _shops.where((s) => s.id == open.shopId).firstOrNull;
+        if (_shop == null) await _registry.openLocal();
+      }
+      await _keepOldShopName();
+      await _readKhataState();
+    } catch (error) {
+      debugPrint('Could not read the list of khatas: $error');
+    }
+    _prepared = true;
+    notifyListeners();
+  }
+
+  /// An earlier version kept a shop in the phone's one file. That file
+  /// simply becomes that shop's own file.
+  Future<void> _adoptOldShop() async {
+    if (await _registry.active() != null ||
+        await _registry.localFile() != KhataRegistry.firstLocalFile) {
+      return;
+    }
+    final String? id = await _store.meta('shopId');
+    final String? uid = await _store.actor();
+    if (id == null || uid == null) return;
+    final String? ownerUid = await _store.meta('ownerUid');
+    await _registry.saveShop(
+      uid,
+      ShopInfo(
+        id: id,
+        name: await _store.meta('shopName') ?? 'Shop',
+        joinCode: await _store.meta('joinCode') ?? '',
+        ownerUid: ownerUid ?? '',
+        isOwner: ownerUid == uid,
+      ),
+      file: KhataRegistry.firstLocalFile,
+    );
+    await _registry.openShop(id, uid);
+    await _registry.retireLocalFile(KhataRegistry.firstLocalFile);
+    await _store.setMeta('loaded', '1');
+  }
+
+  /// The app used to be made for one shop, whose name was the default. A
+  /// khata from then keeps that name; new users start without it.
+  Future<void> _keepOldShopName() async {
+    // Only once, at the first start of this version.
+    if (await _registry.note('oldNameKept') != null) return;
+    await _registry.setNote('oldNameKept', '1');
+    if (_shop != null) return;
+    if (await _store.hasCustomers() && !await _store.hasSetting('shopName')) {
+      await _store.addSetting('shopName', 'Kohasar Mart');
+      await SettingsController.instance.load();
+    }
+  }
+
+  /// Reads what the first screen needs to know about the open khata.
+  Future<void> _readKhataState() async {
+    final ShopInfo? shop = _shop;
+    if (shop == null) {
+      _phoneHasKhata = await _store.hasCustomers();
+      _loaded = true;
+      _askMove = false;
+      _showGuide = false;
+      return;
+    }
+    final AppDatabase phone = AppDatabase.file(await _registry.localFile());
+    try {
+      _phoneHasKhata = await SyncStore(phone).hasCustomers();
+    } finally {
+      await phone.close();
+    }
+    _loaded = await _store.meta('loaded') != null;
+    _askMove = _phoneHasKhata && await _store.meta('moveAnswered') == null;
+    _showGuide =
+        await _store.meta('guide') != null && !await _store.hasCustomers();
+  }
+
+  /// Starts Firebase (works offline) and, if a shop is open, starts
+  /// syncing. Safe to call when Firebase is not set up: the app then
+  /// simply works on its own, like before.
   Future<void> start() async {
+    if (_started) return;
+    if (!_prepared) await prepare();
     // Even without a shop, waiting changes become entry history.
     DataChanges.instance.addListener(_scheduleFlush);
     DataChanges.instance.addListener(_recount);
     unawaited(flushNow());
-    if (!isSupported) return;
     try {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      // Keep a full copy on the phone, so the app works for hours (or
-      // days) without internet.
-      _fs.settings = const Settings(
-        persistenceEnabled: true,
-        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
-      );
-      _ready = true;
+      if (isSupported) await _startFirebase();
     } catch (error) {
       debugPrint('Firebase not available: $error');
-      return;
     }
+    _started = true;
+    notifyListeners();
+  }
 
-    _shopId = await _store.meta('shopId');
-    _shopName = await _store.meta('shopName');
-    _joinCode = await _store.meta('joinCode');
-    _ownerUid = await _store.meta('ownerUid');
-    _members = _decodeMembers(await _store.meta('members'));
-    _knownNames = _decodeNames(await _store.meta('knownNames'));
-    _pendingShopId = await _store.meta('pendingShopId');
-    await _store.setActor(user?.uid);
+  Future<void> _startFirebase() async {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    const String emulator = AppConfig.firebaseEmulator;
+    final bool testing = !kReleaseMode && emulator.isNotEmpty;
+    if (testing) {
+      await FirebaseAuth.instance.useAuthEmulator(emulator, 9099);
+      _fs.useFirestoreEmulator(emulator, 8080);
+    }
+    // Keep a full copy on the phone, so the app works for hours (or days)
+    // without internet.
+    _fs.settings = _fs.settings.copyWith(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
+    _ready = true;
+
+    final String? uid = user?.uid;
+    // A shop is only ever open for the account it belongs to.
+    if (_shop != null && (await _registry.active())?.uid != uid) {
+      await _switchTo(null);
+    }
+    await _store.setActor(uid);
+    if (uid != null) _shops = await _registry.shopsOf(uid);
+
     // Back to the app (e.g. after the internet came back): send anything
     // still waiting.
     _lifecycle ??= AppLifecycleListener(
@@ -259,85 +417,169 @@ class ShopSync extends ChangeNotifier {
       },
     );
     if (inShop) {
+      await _readShopMeta();
       await _startListening();
       // Anything not confirmed last time (app closed while sending):
       // send it again now.
       unawaited(_resendUnconfirmed());
       _recount();
-    } else if (isSignedIn && _pendingShopId != null) {
-      _listenForApproval(_pendingShopId!);
     }
+    await _resumeJoin();
+  }
+
+  Future<void> _readShopMeta() async {
+    _members = _decodeMembers(await _store.meta('members'));
+    _knownNames = _decodeNames(await _store.meta('knownNames'));
+  }
+
+  // -------------------------------------------------- open another khata
+
+  /// Opens one of my shops.
+  Future<void> openShop(ShopInfo shop) => _switchTo(shop);
+
+  /// Closes the open khata file and opens another: a shop's, or the phone
+  /// khata (null). [beforeUse] can prepare the new khata before any
+  /// screen sees it.
+  Future<void> _switchTo(
+    ShopInfo? shop, {
+    Future<void> Function()? beforeUse,
+  }) async {
+    _switching = true;
     notifyListeners();
+    // Let the screens of the old khata close first.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    try {
+      await _locked(() async {
+        // Hand over what is still waiting to the shop it belongs to.
+        try {
+          _push(await _store.drainOutbox(inShop: inShop));
+        } catch (error) {
+          debugPrint('Sync: could not send before switching: $error');
+        }
+        _session++;
+        await _stopListening();
+        _waiting = 0;
+        _unsent = 0;
+        _failedThisRound = false;
+        _newestConfirmed = null;
+        _lastError = null;
+        _members = {};
+        _knownNames = {};
+        _joinRequests = [];
+        _status = SyncStatus.off;
+        _lastSyncedAt = null;
+
+        final AppSettings before = SettingsController.instance.settings;
+        final String? uid = user?.uid;
+        if (shop != null && uid != null) {
+          await _registry.saveShop(uid, shop);
+          await _registry.openShop(shop.id, uid);
+          _shops = await _registry.shopsOf(uid);
+        } else {
+          await _registry.openLocal();
+        }
+        _shop = uid == null ? null : shop;
+        await AppDatabase.instance.close(); // the next use opens the new one
+        await _store.setActor(uid);
+        await beforeUse?.call();
+        if (_shop != null) await _readShopMeta();
+        // The lock, hidden amounts and look belong to the phone, not to
+        // one khata: switching must never quietly turn the app lock off.
+        await SettingsController.instance.load();
+        final AppSettings now = SettingsController.instance.settings;
+        await SettingsController.instance.update(
+          (_shop == null
+                  ? now
+                  : now.copyWith(
+                      shopName: _shop!.name,
+                      shopPhone: _shop!.phone,
+                    ))
+              .withPhoneSettingsOf(before),
+        );
+        await _readKhataState();
+      });
+      // Notifications of the other khata must not open here.
+      await NotificationService.instance.cancelEverything();
+      unawaited(ReminderScheduler.instance.sync());
+      if (inShop) {
+        await _startListening();
+        unawaited(_resendUnconfirmed());
+      }
+    } finally {
+      _switching = false;
+      DataChanges.instance.notify();
+      notifyListeners();
+    }
   }
 
   // ------------------------------------------------------------- sign in
 
-  bool _googleReady = false;
-
-  /// Opens the Google account picker. Returns false if cancelled.
-  Future<bool> signIn() async {
+  /// Signs in (Google, or a phone code when that is switched on), then
+  /// finds this account's shops. Returns false if cancelled.
+  Future<bool> signIn(Future<bool> Function(SignInService) how) async {
     _requireReady();
-    final GoogleSignIn google = GoogleSignIn.instance;
-    if (!_googleReady) {
-      await google.initialize();
-      _googleReady = true;
-    }
-    final GoogleSignInAccount account;
-    try {
-      account = await google.authenticate();
-    } on GoogleSignInException catch (error) {
-      if (error.code == GoogleSignInExceptionCode.canceled) return false;
-      rethrow;
-    }
-    final String? idToken = account.authentication.idToken;
-    await FirebaseAuth.instance.signInWithCredential(
-      GoogleAuthProvider.credential(idToken: idToken),
-    );
+    if (!await how(SignInService.instance)) return false;
     await _store.setActor(user?.uid);
-
-    // Signed in before on another phone / before reinstalling? Rejoin
-    // the same shop automatically.
-    try {
-      final DocumentSnapshot<Map<String, dynamic>> me = await _fs
-          .collection('users')
-          .doc(user!.uid)
-          .get()
-          .timeout(const Duration(seconds: 15));
-      final String? shopId = me.data()?['shopId'] as String?;
-      if (shopId != null) await _rejoin(shopId);
-    } catch (error) {
-      debugPrint('Could not look up an earlier shop: $error');
-    }
     notifyListeners();
+    await afterSignIn();
     return true;
   }
 
-  /// Goes back into a shop this person is already a member of.
-  /// Returns false if they are not (or no longer) a member.
-  Future<bool> _rejoin(String shopId) async {
+  /// Finds my shops and, if there is exactly one, opens it.
+  Future<void> afterSignIn() async {
+    await refreshShops();
+    await _resumeJoin();
+    if (_shop == null && shops.length == 1) await openShop(shops.single);
+  }
+
+  /// True when the list of shops could not be fetched (no internet).
+  bool _shopsUnknown = false;
+  bool get shopsUnknown => _shopsUnknown;
+
+  /// Reads "my shops" from the cloud. Without internet, the shops already
+  /// on this phone stay in the list.
+  Future<void> refreshShops() async {
+    final String? uid = user?.uid;
+    if (uid == null) return;
+    _shops = await _registry.shopsOf(uid);
+    const GetOptions server = GetOptions(source: Source.server);
+    const Duration limit = Duration(seconds: 15);
     try {
-      final DocumentSnapshot<Map<String, dynamic>> member = await _shop(
+      final list = await _myShops(uid).get(server).timeout(limit);
+      for (final entry in list.docs) {
+        final ShopInfo? info = await _fetchShop(entry.id).timeout(limit);
+        if (info == null) {
+          await _registry.markRemoved(entry.id, uid);
+        } else {
+          await _registry.saveShop(uid, info);
+        }
+      }
+      _shopsUnknown = false;
+    } catch (error) {
+      debugPrint('Could not fetch my shops: $error');
+      _shopsUnknown = true;
+    }
+    _shops = await _registry.shopsOf(uid);
+    notifyListeners();
+  }
+
+  /// A shop I am a member of, or null if I am not (any more).
+  Future<ShopInfo?> _fetchShop(String shopId) async {
+    try {
+      final snap = await _shopDoc(
         shopId,
-      ).collection('members').doc(user!.uid).get();
-      if (!member.exists) return false;
+      ).get(const GetOptions(source: Source.server));
+      final Map<String, dynamic>? data = snap.data();
+      return data == null
+          ? null
+          : ShopInfo.fromCloud(shopId, data, me: user!.uid);
     } on FirebaseException catch (error) {
-      if (error.code == 'permission-denied') return false;
+      if (error.code == 'permission-denied') return null;
       rethrow;
     }
-    final DocumentSnapshot<Map<String, dynamic>> shop = await _shop(
-      shopId,
-    ).get();
-    await _enterShop(
-      shopId,
-      name: shop.data()?['name'] as String?,
-      code: shop.data()?['joinCode'] as String?,
-      ownerUid: shop.data()?['ownerUid'] as String?,
-      uploadLocal: true,
-    );
-    return true;
   }
 
-  /// The name shown for this person ("added by Bhai"). Defaults to the
+  /// The name shown for this person ("added by Ali"). Defaults to the
   /// first word of their Google name.
   String get _defaultName {
     final String full = user?.displayName?.trim() ?? '';
@@ -346,79 +588,114 @@ class ShopSync extends ChangeNotifier {
 
   // ---------------------------------------------------- create / join
 
-  /// Makes a new shared shop with this phone's khata in it. Needs
-  /// internet (to get a join code nobody else has). A full backup is
-  /// saved on the phone before anything is uploaded.
-  Future<void> createShop(String name) async {
+  /// Makes a new, empty shop and opens it. Needs internet (to get a join
+  /// code nobody else has). Nothing on the phone is moved: that is asked
+  /// afterwards, on its own screen.
+  Future<void> createShop(ShopInfo details) async {
     _requireReady();
     final User me = user!;
-    final String shopId = _fs.collection('shops').doc().id;
-    await _backupBeforeUpload();
+    // If an earlier try was cut off after the shop was made, open that
+    // one instead of making a second shop.
+    final String noteKey = 'creating.${me.uid}';
+    final String? earlier = await _registry.note(noteKey);
+    ShopInfo? shop = earlier == null
+        ? null
+        : await _fetchShop(earlier).timeout(const Duration(seconds: 20));
+    if (shop == null) {
+      final String id = _fs.collection('shops').doc().id;
+      await _registry.setNote(noteKey, id);
+      shop = await _makeShop(id, details, me);
+    }
+    await _switchTo(
+      shop,
+      beforeUse: () async {
+        await _store.setMeta('loaded', '1'); // nothing to download
+        await _store.setMeta('guide', '1');
+      },
+    );
+    await _registry.setNote(noteKey, null);
+  }
+
+  Future<ShopInfo> _makeShop(String shopId, ShopInfo details, User me) async {
     // A code that is already taken makes the whole step fail: then try
     // again with a new code.
     for (int attempt = 0; ; attempt++) {
       final String code = _newJoinCode();
-      final WriteBatch batch = _fs.batch();
-      batch.set(_shop(shopId), {
-        'name': name,
-        'ownerUid': me.uid,
-        'joinCode': code,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      batch.set(_shop(shopId).collection('members').doc(me.uid), {
-        'name': _defaultName,
-        'email': me.email,
-        'role': 'owner',
-        'joinedAt': FieldValue.serverTimestamp(),
-        'addedBy': me.uid,
-      });
-      batch.set(_fs.collection('joinCodes').doc(code), {'shopId': shopId});
-      batch.set(_fs.collection('users').doc(me.uid), {'shopId': shopId});
       try {
-        await batch.commit().timeout(const Duration(seconds: 20));
+        // A transaction (not a batch): without internet it fails now,
+        // instead of quietly making the shop some hours later.
+        await _fs
+            .runTransaction((tx) async {
+              tx.set(_shopDoc(shopId), {
+                ...details.toCloudDetails(),
+                'ownerUid': me.uid,
+                'joinCode': code,
+                'createdAt': FieldValue.serverTimestamp(),
+              });
+              tx.set(_shopDoc(shopId).collection('members').doc(me.uid), {
+                'name': details.ownerName.isEmpty
+                    ? _defaultName
+                    : _short(details.ownerName),
+                'email': me.email,
+                'role': 'owner',
+                'joinedAt': FieldValue.serverTimestamp(),
+                'addedBy': me.uid,
+              });
+              tx.set(_fs.collection('joinCodes').doc(code), {'shopId': shopId});
+              tx.set(_myShops(me.uid).doc(shopId), {
+                'at': FieldValue.serverTimestamp(),
+              });
+            })
+            .timeout(const Duration(seconds: 20));
       } on FirebaseException catch (error) {
         if (error.code == 'permission-denied' && attempt < 3) continue;
         rethrow;
       }
-      await _enterShop(
-        shopId,
-        name: name,
-        code: code,
+      return ShopInfo(
+        id: shopId,
+        name: details.name,
+        ownerName: details.ownerName,
+        phone: details.phone,
+        city: details.city,
+        logo: details.logo,
         ownerUid: me.uid,
-        uploadLocal: true,
+        joinCode: code,
+        isOwner: true,
       );
-      return;
     }
   }
 
-  /// Asks to join your brother's shop with the code shown on his phone.
-  /// His phone must then press "Allow". `keepLocal` = also add this
-  /// phone's own customers to the shop; otherwise this phone shows only
-  /// the shop's khata (a backup of this phone's data is saved first).
-  Future<void> joinShop(String rawCode, {required bool keepLocal}) async {
+  /// Member names are at most 40 letters.
+  static String _short(String name) =>
+      name.length <= 40 ? name : name.substring(0, 40);
+
+  /// Asks to join a shop with the code from its owner, who must then
+  /// press "Allow". Nothing on this phone changes: the shop gets its own
+  /// file, and what to do with this phone's khata is asked later.
+  Future<void> joinShop(String rawCode) async {
     _requireReady();
     final User me = user!;
     final String code = rawCode.trim().toUpperCase();
     final DocumentSnapshot<Map<String, dynamic>> codeDoc = await _fs
         .collection('joinCodes')
         .doc(code)
-        .get()
+        .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 20));
     final String? shopId = codeDoc.data()?['shopId'] as String?;
     if (shopId == null) {
       throw const ShopSyncException(
-        'No shop has this code. Check the code on the other phone.',
+        'No shop has this code. Check the code with the shop owner.',
       );
     }
     // Already a member (e.g. after reinstalling)? Then go straight in.
-    await _store.setMeta('pendingKeepLocal', keepLocal ? '1' : '0');
-    if (await _rejoin(shopId)) return;
+    final ShopInfo? mine = await _fetchShop(shopId);
+    if (mine != null) return _enterJoinedShop(mine);
 
-    await _shop(shopId)
+    await _shopDoc(shopId)
         .collection('joinRequests')
         .doc(me.uid)
         .set({
-          'name': _defaultName,
+          'name': _short(_defaultName),
           'email': me.email,
           'joinCode': code,
           'status': 'waiting',
@@ -426,9 +703,19 @@ class ShopSync extends ChangeNotifier {
         })
         .timeout(const Duration(seconds: 20));
     _pendingShopId = shopId;
-    await _store.setMeta('pendingShopId', shopId);
+    await _registry.setNote(_pendingKey, shopId);
     _listenForApproval(shopId);
     notifyListeners();
+  }
+
+  /// Kept per account, so another account never continues it.
+  String get _pendingKey => 'joining.${user?.uid}';
+
+  /// Goes on waiting for the owner after the app was closed.
+  Future<void> _resumeJoin() async {
+    if (!isSignedIn) return;
+    _pendingShopId = await _registry.note(_pendingKey);
+    if (_pendingShopId != null) _listenForApproval(_pendingShopId!);
   }
 
   /// Stops waiting for the owner.
@@ -436,14 +723,14 @@ class ShopSync extends ChangeNotifier {
     await _myRequestSub?.cancel();
     _myRequestSub = null;
     _pendingShopId = null;
-    await _store.setMeta('pendingShopId', null);
+    await _registry.setNote(_pendingKey, null);
     notifyListeners();
   }
 
   /// Waits (even across app restarts) for the owner's answer.
   void _listenForApproval(String shopId) {
     _myRequestSub?.cancel();
-    _myRequestSub = _shop(shopId)
+    _myRequestSub = _shopDoc(shopId)
         .collection('joinRequests')
         .doc(user!.uid)
         .snapshots()
@@ -452,7 +739,7 @@ class ShopSync extends ChangeNotifier {
           if (status == 'approved') {
             unawaited(_finishJoin(shopId));
           } else if (status == 'refused') {
-            _notice = 'The owner did not allow this phone to join.';
+            _notice = 'The owner did not allow you to join.';
             unawaited(cancelJoin());
           }
         }, onError: (Object error) => debugPrint('Join request: $error'));
@@ -461,29 +748,16 @@ class ShopSync extends ChangeNotifier {
   bool _finishing = false;
 
   Future<void> _finishJoin(String shopId) async {
-    if (_finishing || inShop) return;
+    if (_finishing) return;
     _finishing = true;
     try {
-      await _myRequestSub?.cancel();
-      _myRequestSub = null;
-      final bool keepLocal = await _store.meta('pendingKeepLocal') == '1';
-      await _fs.collection('users').doc(user!.uid).set({'shopId': shopId});
-      final DocumentSnapshot<Map<String, dynamic>> shop = await _shop(
-        shopId,
-      ).get();
-      await _backupBeforeUpload();
-      if (!keepLocal) await _store.clearSharedData();
-      _pendingShopId = null;
-      await _store.setMeta('pendingShopId', null);
-      await _enterShop(
-        shopId,
-        name: shop.data()?['name'] as String?,
-        code: shop.data()?['joinCode'] as String?,
-        ownerUid: shop.data()?['ownerUid'] as String?,
-        uploadLocal: keepLocal,
-      );
-      _notice = 'You are in! This phone now shares the khata.';
+      final ShopInfo? shop = await _fetchShop(shopId);
+      if (shop == null) return;
+      await _enterJoinedShop(shop);
+      await cancelJoin();
+      _notice = 'You are now in ${shop.name}.';
     } catch (error) {
+      // Tried again at the next start (the request is still approved).
       debugPrint('Could not finish joining: $error');
       _lastError = '$error';
     } finally {
@@ -492,32 +766,159 @@ class ShopSync extends ChangeNotifier {
     }
   }
 
-  Future<void> _enterShop(
-    String shopId, {
-    String? name,
-    String? code,
-    String? ownerUid,
-    required bool uploadLocal,
-  }) async {
-    _shopId = shopId;
-    _shopName = name;
-    _joinCode = code;
-    _ownerUid = ownerUid;
-    await _store.setMeta('shopId', shopId);
-    await _store.setMeta('shopName', name);
-    await _store.setMeta('joinCode', code);
-    await _store.setMeta('ownerUid', ownerUid);
-    await _startListening();
-    if (uploadLocal) await _resendUnconfirmed();
+  Future<void> _enterJoinedShop(ShopInfo shop) async {
+    await _myShops(user!.uid)
+        .doc(shop.id)
+        .set({'at': FieldValue.serverTimestamp()})
+        .timeout(const Duration(seconds: 20));
+    await _switchTo(shop);
+  }
+
+  // ------------------------------------------- add a khata to this shop
+
+  /// Adds a khata (the phone's own, or a backup file) to the open shop.
+  /// Throws, with nothing changed, if the numbers don't match.
+  Future<KhataMergeResult> addKhata(KhataSource source) async {
+    if (!inShop) throw const ShopSyncException('Open a shop first.');
+    if (!_loaded) {
+      throw const ShopSyncException(
+        'Please wait until the shop\'s khata has arrived on this phone.',
+      );
+    }
+    final KhataMergeResult result = await _locked(() async {
+      _push(await _store.drainOutbox(inShop: true));
+      return mergeKhata(
+        AppDatabase.instance,
+        source: source,
+        me: user!.uid,
+        knownPeople: _knownNames.keys.toSet(),
+      );
+    });
+    await SettingsController.instance.load();
+    DataChanges.instance.notify();
+    await _resendUnconfirmed();
+    _recount();
+    return result;
+  }
+
+  /// The question about the phone's own khata was answered.
+  Future<void> moveAnswered({required bool moved}) async {
+    await _store.setMeta('moveAnswered', moved ? 'moved' : 'separate');
+    await _readKhataState();
     notifyListeners();
   }
 
-  /// A full backup on the phone (backup file + database copy), made once,
-  /// before this phone's khata is uploaded for the first time.
-  Future<void> _backupBeforeUpload() async {
-    if (await _store.firstUploadBackupAt() != null) return;
-    final String json = await BackupRepository.instance.exportJson();
-    await _store.backupBeforeFirstUpload(json);
+  /// Asks the question again (from "My shops").
+  Future<void> askMoveAgain() async {
+    await _store.setMeta('moveAnswered', null);
+    await _readKhataState();
+    notifyListeners();
+  }
+
+  /// Closes the guide if the shop has a customer now.
+  Future<void> closeGuideIfUsed() async {
+    if (await _store.hasCustomers()) await closeGuide();
+  }
+
+  Future<void> closeGuide() async {
+    await _store.setMeta('guide', null);
+    _showGuide = false;
+    notifyListeners();
+  }
+
+  /// Reads this shop back FROM THE CLOUD into an empty database, to prove
+  /// that everything arrived there.
+  Future<void> downloadInto(SyncStore empty) async {
+    const GetOptions server = GetOptions(source: Source.server);
+    Future<List<(String, Map<String, Object?>)>> read(String name) async => [
+      for (final doc in (await _shopRef.collection(name).get(server)).docs)
+        (doc.id, doc.data()),
+    ];
+    final customers = await read(CloudCollections.customers);
+    await empty.applyBatch(
+      customers: customers,
+      promises: await read(CloudCollections.promises),
+      versions: await read(CloudCollections.entryVersions),
+      deletedCustomers: {
+        for (final (String uid, Map<String, Object?> data) in customers)
+          if (data['deleted'] == true) uid,
+      },
+    );
+  }
+
+  // --------------------------------------------------- owner: the shop
+
+  /// Changes the shop's name, phone, city or logo (owner only).
+  Future<void> updateShop(ShopInfo details) async {
+    _requireOwner();
+    await _shopRef
+        .update(details.toCloudDetails())
+        .timeout(const Duration(seconds: 20));
+    await _saveShopInfo(details);
+  }
+
+  /// Deletes the open shop for everyone (owner only). Staff lose access
+  /// at once. The khata itself is kept in the cloud, so the owner can
+  /// bring the shop back.
+  Future<void> deleteShop() async {
+    _requireOwner();
+    final ShopInfo shop = _shop!;
+    final members = await _shopRef
+        .collection('members')
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 20));
+    await _fs
+        .runTransaction((tx) async {
+          tx.update(_shopDoc(shop.id), {
+            'deletedAt': FieldValue.serverTimestamp(),
+          });
+          for (final member in members.docs) {
+            if (member.id != shop.ownerUid) tx.delete(member.reference);
+          }
+          tx.delete(_fs.collection('joinCodes').doc(shop.joinCode));
+        })
+        .timeout(const Duration(seconds: 20));
+    await _registry.saveShop(user!.uid, shop.copyWith(isDeleted: true));
+    await _switchTo(null);
+    _shops = await _registry.shopsOf(user!.uid);
+    notifyListeners();
+  }
+
+  /// Brings a deleted shop back (owner only). Staff must join again.
+  Future<void> restoreShop(ShopInfo shop) async {
+    _requireReady();
+    await _fs
+        .runTransaction((tx) async {
+          tx.update(_shopDoc(shop.id), {'deletedAt': FieldValue.delete()});
+          tx.set(_fs.collection('joinCodes').doc(shop.joinCode), {
+            'shopId': shop.id,
+          });
+        })
+        .timeout(const Duration(seconds: 20));
+    await _switchTo(shop.copyWith(isDeleted: false));
+  }
+
+  void _requireOwner() {
+    if (!isOwner) {
+      throw const ShopSyncException('Only the shop owner can do this.');
+    }
+  }
+
+  /// New details of the open shop: keep them on the phone, and use the
+  /// name and phone in reminder messages.
+  Future<void> _saveShopInfo(ShopInfo info) async {
+    final int session = _session;
+    _shop = info;
+    await _registry.saveShop(user!.uid, info);
+    _shops = await _registry.shopsOf(user!.uid);
+    if (session != _session) return;
+    final AppSettings s = SettingsController.instance.settings;
+    if (s.shopName != info.name || s.shopPhone != info.phone) {
+      await SettingsController.instance.update(
+        s.copyWith(shopName: info.name, shopPhone: info.phone),
+      );
+    }
+    notifyListeners();
   }
 
   // -------------------------------------------------- owner: members
@@ -553,7 +954,7 @@ class ShopSync extends ChangeNotifier {
       .delete()
       .timeout(const Duration(seconds: 20));
 
-  /// Changes how your name is shown to the others ("Bhai", "Hashim").
+  /// Changes how your name is shown to the others ("Bhai", "Ali").
   Future<void> rename(String name) async {
     if (!inShop) return;
     final String trimmed = name.trim();
@@ -577,45 +978,18 @@ class ShopSync extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stops syncing and signs out. The khata stays on this phone.
+  /// Signs out. The shop's khata closes: nobody can open it on this phone
+  /// until this account signs in again. Changes not sent yet stay safe in
+  /// its file and are sent then.
   Future<void> signOut() async {
-    await _leaveShopHere();
     await _myRequestSub?.cancel();
     _myRequestSub = null;
     _pendingShopId = null;
-    await _store.setMeta('pendingShopId', null);
+    await _switchTo(null);
+    await SignInService.instance.signOut();
     await _store.setActor(null);
-    try {
-      await GoogleSignIn.instance.signOut();
-    } catch (_) {}
-    await FirebaseAuth.instance.signOut();
+    _shops = [];
     notifyListeners();
-  }
-
-  /// Forgets the shop on this phone only (the khata stays here).
-  Future<void> _leaveShopHere() async {
-    await _stopListening();
-    _shopId = null;
-    _shopName = null;
-    _joinCode = null;
-    _ownerUid = null;
-    _members = {};
-    _joinRequests = [];
-    _status = SyncStatus.off;
-    for (final String key in [
-      'shopId',
-      'shopName',
-      'joinCode',
-      'ownerUid',
-      'members',
-      'cursor.customers',
-      'cursor.entryVersions',
-      'cursor.promises',
-    ]) {
-      await _store.setMeta(key, null);
-    }
-    // In another shop everything must be sent again.
-    await _store.forgetUploads();
   }
 
   // ------------------------------------------------------------- names
@@ -667,6 +1041,7 @@ class ShopSync extends ChangeNotifier {
   /// never waits.
   void _push(List<CloudWrite> writes) {
     if (!inShop || writes.isEmpty) return;
+    final int session = _session;
     for (final CloudWrite write in writes) {
       final DocumentReference<Map<String, dynamic>> ref = _shopRef
           .collection(write.collection)
@@ -678,8 +1053,9 @@ class ShopSync extends ChangeNotifier {
             'server_at': FieldValue.serverTimestamp(),
           }, SetOptions(merge: write.merge))
           .then(
-            (_) => _confirmed(write),
-            onError: (Object error) => _notConfirmed(write, error),
+            (_) => _confirmed(write, session),
+            onError: (Object error) =>
+                _notConfirmed(ref, write, error, session),
           );
     }
     _status = SyncStatus.pending;
@@ -687,7 +1063,9 @@ class ShopSync extends ChangeNotifier {
   }
 
   /// The cloud has this document now.
-  Future<void> _confirmed(CloudWrite write) async {
+  Future<void> _confirmed(CloudWrite write, int session) async {
+    // Another khata is open now. This one checks again when it opens.
+    if (session != _session) return;
     try {
       if (write.collection == CloudCollections.entryVersions) {
         await _store.markUploaded([write.id]);
@@ -700,23 +1078,37 @@ class ShopSync extends ChangeNotifier {
   }
 
   /// The cloud refused this document.
-  Future<void> _notConfirmed(CloudWrite write, Object error) async {
-    // A customer or promise change is refused when the other phone's
-    // NEWER change of it is already in the cloud: then nothing is lost
-    // (the newer one wins on both phones).
-    final bool olderEdit =
-        write.collection != CloudCollections.entryVersions &&
+  Future<void> _notConfirmed(
+    DocumentReference<Map<String, dynamic>> ref,
+    CloudWrite write,
+    Object error,
+    int session,
+  ) async {
+    // Refused although it IS in the cloud: either the other phone's NEWER
+    // change is there (the newer one wins on both phones), or someone
+    // else already sent this very version. Nothing is lost.
+    final bool alreadyThere =
         error is FirebaseException &&
-        error.code == 'permission-denied';
-    if (olderEdit) {
-      _noteConfirmed(write);
-    } else {
-      debugPrint('Sync: ${write.collection}/${write.id} refused: $error');
-      _failedThisRound = true;
-      _lastError = '$error';
-      _status = SyncStatus.error;
+        error.code == 'permission-denied' &&
+        await _isInCloud(ref);
+    if (session != _session) return;
+    if (alreadyThere) {
+      await _confirmed(write, session);
+      return;
     }
+    debugPrint('Sync: ${write.collection}/${write.id} refused: $error');
+    _failedThisRound = true;
+    _lastError = '$error';
+    _status = SyncStatus.error;
     await _oneLessWaiting();
+  }
+
+  Future<bool> _isInCloud(DocumentReference<Map<String, dynamic>> ref) async {
+    try {
+      return (await ref.get(const GetOptions(source: Source.server))).exists;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _noteConfirmed(CloudWrite write) {
@@ -751,6 +1143,7 @@ class ShopSync extends ChangeNotifier {
   Future<void> _startListening() async {
     await _stopListening();
     if (!inShop) return;
+    final int session = _session;
     _status = _waiting > 0 ? SyncStatus.pending : SyncStatus.synced;
 
     _subscriptions.add(
@@ -759,10 +1152,11 @@ class ShopSync extends ChangeNotifier {
           .snapshots()
           .listen(
             (snap) {
+              if (session != _session) return;
               // Removed by the owner? (Only trust the server, not the cache.)
               if (!snap.metadata.isFromCache &&
                   !snap.docs.any((doc) => doc.id == user?.uid)) {
-                _removedFromShop();
+                _removedFromShop(session);
                 return;
               }
               _members = {
@@ -777,20 +1171,14 @@ class ShopSync extends ChangeNotifier {
               for (final ShopMember m in _members.values) {
                 _knownNames[m.uid] = m.name;
               }
-              unawaited(
-                _store.setMeta(
-                  'members',
-                  jsonEncode([for (final m in _members.values) m.toJson()]),
-                ),
-              );
-              unawaited(_store.setMeta('knownNames', jsonEncode(_knownNames)));
+              unawaited(_saveMembers(session));
               notifyListeners();
             },
             onError: (Object error) {
               // Not a member any more: the cloud refuses to show the members.
               if (error is FirebaseException &&
                   error.code == 'permission-denied') {
-                _removedFromShop();
+                _removedFromShop(session);
               } else {
                 _onListenError(error);
               }
@@ -799,46 +1187,101 @@ class ShopSync extends ChangeNotifier {
     );
     _subscriptions.add(
       _shopRef.snapshots().listen((snap) {
-        _shopName = snap.data()?['name'] as String? ?? _shopName;
-        _joinCode = snap.data()?['joinCode'] as String? ?? _joinCode;
-        _ownerUid = snap.data()?['ownerUid'] as String? ?? _ownerUid;
-        unawaited(_store.setMeta('ownerUid', _ownerUid));
+        final Map<String, dynamic>? data = snap.data();
+        if (data == null || session != _session) return;
+        final ShopInfo info = ShopInfo.fromCloud(snap.id, data, me: user!.uid);
+        // Deleted on the owner's other phone.
+        if (info.isDeleted && !snap.metadata.isFromCache) {
+          unawaited(_closeDeletedShop(info, session));
+          return;
+        }
+        unawaited(_saveShopInfo(info));
         _listenForRequestsIfOwner();
-        notifyListeners();
       }, onError: _onListenError),
     );
     _listenForRequestsIfOwner();
+    unawaited(_listenToKhata(session));
+  }
 
-    for (final String collection in [
-      CloudCollections.customers,
-      CloudCollections.promises,
-      CloudCollections.entryVersions,
-    ]) {
-      final int cursor =
-          int.tryParse(await _store.meta('cursor.$collection') ?? '') ?? 0;
-      _subscriptions.add(
-        _shopRef
-            .collection(collection)
-            .where(
-              'server_at',
-              isGreaterThanOrEqualTo: Timestamp.fromMillisecondsSinceEpoch(
-                cursor,
-              ),
-            )
-            .snapshots()
-            .listen(
-              (snap) => _onSnapshot(collection, snap),
-              onError: _onListenError,
-            ),
-      );
+  /// Saved in the lock, so it can only land in this shop's own file.
+  Future<void> _saveMembers(int session) => _locked(() async {
+    if (session != _session) return;
+    await _store.setMeta(
+      'members',
+      jsonEncode([for (final m in _members.values) m.toJson()]),
+    );
+    await _store.setMeta('knownNames', jsonEncode(_knownNames));
+  });
+
+  /// Listens for customers, promises and entries. The first time on this
+  /// phone they are fetched one after the other (an entry needs its
+  /// customer), and the khata opens when all have arrived.
+  Future<void> _listenToKhata(int session) async {
+    try {
+      for (final String collection in [
+        CloudCollections.customers,
+        CloudCollections.promises,
+        CloudCollections.entryVersions,
+      ]) {
+        final int cursor =
+            int.tryParse(await _store.meta('cursor.$collection') ?? '') ?? 0;
+        if (session != _session) return;
+        final bool firstTime = !_loaded;
+        final Completer<void> arrived = Completer();
+        _subscriptions.add(
+          _shopRef
+              .collection(collection)
+              .where(
+                'server_at',
+                isGreaterThanOrEqualTo: Timestamp.fromMillisecondsSinceEpoch(
+                  cursor,
+                ),
+              )
+              // The first time we must also hear "that was everything".
+              .snapshots(includeMetadataChanges: firstTime)
+              .listen((snap) async {
+                final bool saved = await _onSnapshot(collection, snap, session);
+                if (saved && !snap.metadata.isFromCache) {
+                  if (!arrived.isCompleted) arrived.complete();
+                }
+              }, onError: _onListenError),
+        );
+        if (firstTime) await arrived.future;
+        if (session != _session) return;
+      }
+      if (!_loaded) {
+        await _locked(() async {
+          if (session != _session) return;
+          await _store.setMeta('loaded', '1');
+          await _readKhataState();
+        });
+        DataChanges.instance.notify();
+        notifyListeners();
+      }
+    } catch (error) {
+      _onListenError(error);
     }
   }
 
-  void _removedFromShop() {
-    _notice =
-        'The owner removed this phone from the shop. The khata stays on '
-        'this phone.';
-    unawaited(_leaveShopHere().then((_) => notifyListeners()));
+  void _removedFromShop(int session) {
+    if (session != _session || _switching) return;
+    final ShopInfo shop = _shop!;
+    _notice = 'You are no longer in ${shop.name}.';
+    unawaited(() async {
+      await _registry.markRemoved(shop.id, user!.uid);
+      await _switchTo(null);
+      _shops = await _registry.shopsOf(user!.uid);
+      notifyListeners();
+    }());
+  }
+
+  Future<void> _closeDeletedShop(ShopInfo info, int session) async {
+    if (session != _session || _switching) return;
+    _notice = '${info.name} was deleted.';
+    await _registry.saveShop(user!.uid, info);
+    await _switchTo(null);
+    _shops = await _registry.shopsOf(user!.uid);
+    notifyListeners();
   }
 
   /// The owner's phone shows who is asking to join.
@@ -877,9 +1320,11 @@ class ShopSync extends ChangeNotifier {
     _requestsSub = null;
   }
 
-  Future<void> _onSnapshot(
+  /// Saves what arrived. False if it could not be saved.
+  Future<bool> _onSnapshot(
     String collection,
     QuerySnapshot<Map<String, dynamic>> snap,
+    int session,
   ) async {
     final List<(String, Map<String, Object?>, int)> docs = [];
     for (final DocumentChange<Map<String, dynamic>> change in snap.docChanges) {
@@ -896,9 +1341,10 @@ class ShopSync extends ChangeNotifier {
         serverAt is Timestamp ? serverAt.millisecondsSinceEpoch : 0,
       ));
     }
-    if (docs.isEmpty) return;
+    if (docs.isEmpty) return true;
 
-    await _locked(() async {
+    return _locked(() async {
+      if (session != _session) return false;
       try {
         // Send this phone's own waiting changes first.
         final List<CloudWrite> mine = await _store.drainOutbox(inShop: true);
@@ -907,8 +1353,10 @@ class ShopSync extends ChangeNotifier {
         ApplyResult result = await _apply(collection, docs);
         if (result.missingCustomers.isNotEmpty) {
           // An entry arrived before its customer: fetch the customer.
-          await _fetchCustomers(result.missingCustomers);
-          result = await _apply(collection, docs);
+          final Set<String> deleted = await _fetchCustomers(
+            result.missingCustomers,
+          );
+          result = await _apply(collection, docs, deleted: deleted);
         }
 
         // Remember how far we got, so next time only newer changes are
@@ -933,16 +1381,19 @@ class ShopSync extends ChangeNotifier {
         _lastSyncedAt = DateTime.now();
         if (_status != SyncStatus.pending) _status = SyncStatus.synced;
         notifyListeners();
+        return true;
       } catch (error) {
         debugPrint('Sync: could not save changes from the cloud: $error');
+        return false;
       }
     });
   }
 
   Future<ApplyResult> _apply(
     String collection,
-    List<(String, Map<String, Object?>, int)> docs,
-  ) {
+    List<(String, Map<String, Object?>, int)> docs, {
+    Set<String> deleted = const {},
+  }) {
     final List<(String, Map<String, Object?>)> items = [
       for (final (String id, Map<String, Object?> data, _) in docs) (id, data),
     ];
@@ -950,13 +1401,15 @@ class ShopSync extends ChangeNotifier {
       case CloudCollections.customers:
         return _store.applyBatch(customers: items);
       case CloudCollections.promises:
-        return _store.applyBatch(promises: items);
+        return _store.applyBatch(promises: items, deletedCustomers: deleted);
       default:
-        return _store.applyBatch(versions: items);
+        return _store.applyBatch(versions: items, deletedCustomers: deleted);
     }
   }
 
-  Future<void> _fetchCustomers(Set<String> uids) async {
+  /// Fetches customers an entry needs. Returns the ones that are deleted.
+  Future<Set<String>> _fetchCustomers(Set<String> uids) async {
+    final Set<String> deleted = {};
     final List<(String, Map<String, Object?>)> found = [];
     for (final String uid in uids) {
       try {
@@ -965,12 +1418,14 @@ class ShopSync extends ChangeNotifier {
             .doc(uid)
             .get();
         final Map<String, dynamic>? data = doc.data();
+        if (data?['deleted'] == true) deleted.add(uid);
         if (data != null) found.add((uid, data));
       } catch (error) {
         debugPrint('Sync: customer $uid not available yet: $error');
       }
     }
     if (found.isNotEmpty) await _store.applyBatch(customers: found);
+    return deleted;
   }
 
   // ------------------------------------------------------------ helpers

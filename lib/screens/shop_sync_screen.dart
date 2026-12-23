@@ -6,15 +6,21 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../core/utils/date_format.dart';
-import '../data/sync_store.dart';
+import '../core/utils/pakistani_phone.dart';
+import '../models/shop_info.dart';
 import '../services/file_share.dart';
-import '../services/settings_controller.dart';
+import '../services/khata_mover.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/join_shop_dialog.dart';
+import '../widgets/shop_logo.dart';
+import '../widgets/sync_job.dart';
 import '../widgets/sync_status_icon.dart';
+import 'my_shops_screen.dart';
+import 'shop_form_screen.dart';
 
-/// Settings → Shop & sync: sign in with Google, create the shared shop
-/// (or join it with a code), see who is in it, and the sync status.
+/// Settings → Shop & staff: the open shop, its staff and join code, and
+/// the sync status. The owner can also edit or delete the shop.
 class ShopSyncScreen extends StatefulWidget {
   const ShopSyncScreen({super.key});
 
@@ -22,9 +28,10 @@ class ShopSyncScreen extends StatefulWidget {
   State<ShopSyncScreen> createState() => _ShopSyncScreenState();
 }
 
-class _ShopSyncScreenState extends State<ShopSyncScreen> {
+class _ShopSyncScreenState extends State<ShopSyncScreen>
+    with SyncJob<ShopSyncScreen> {
   final ShopSync _sync = ShopSync.instance;
-  bool _busy = false;
+  final Future<Uint8List?> _backup = KhataMover.lastBackup();
 
   @override
   void initState() {
@@ -39,97 +46,20 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
   }
 
   void _refresh() {
-    if (!mounted) return;
-    setState(() {});
-    // A one-time message from sync ("the owner said no", "you are in").
-    final String? notice = _sync.takeNotice();
-    if (notice != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(notice)));
-    }
+    if (mounted) setState(() {});
   }
 
-  /// Runs a step with a spinner, and shows any problem in plain words.
-  Future<void> _run(Future<void> Function() job) async {
-    setState(() => _busy = true);
-    try {
-      await job();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(_friendly(error))));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  String _friendly(Object error) {
-    final String text = '$error';
-    if (error is ShopSyncException) return error.message;
-    if (text.contains('TimeoutException') || text.contains('unavailable')) {
-      return 'No internet. Connect once to set up sync, then it works '
-          'offline too.';
-    }
-    if (text.contains('permission-denied')) {
-      return 'Not allowed. Check the join code, or ask the owner to try '
-          'again.';
-    }
-    return 'Something went wrong: $text';
-  }
-
-  Future<void> _createShop() async {
-    final String name = SettingsController.instance.settings.shopName;
-    await _run(() => _sync.createShop(name));
-  }
-
-  Future<void> _joinShop() async {
-    final String? code = await _askCode();
-    if (code == null || !mounted) return;
-    bool keepLocal = false;
-    final int localCount = await SyncStore.instance.localCustomerCount();
-    if (localCount > 0 && mounted) {
-      final bool? keep = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('This phone already has customers'),
-          content: Text(
-            'This phone has $localCount customers of its own.\n\n'
-            '• Use the shop\'s khata: this phone shows only the shared '
-            'khata (a copy of this phone\'s data is kept, just in case).\n'
-            '• Add mine too: this phone\'s customers are added to the '
-            'shop. Choose this only if they are NOT already in the shop.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Add mine too'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Use shop\'s khata'),
-            ),
-          ],
-        ),
-      );
-      if (keep == null) return;
-      keepLocal = keep;
-    }
-    await _run(() => _sync.joinShop(code, keepLocal: keepLocal));
-  }
-
-  /// Owner: let someone in, after checking it really is your brother.
+  /// Owner: let someone in, after checking who it is.
   Future<void> _approve(JoinRequest request) async {
     final bool ok = await showConfirmDialog(
       context,
       title: 'Let ${request.name} in?',
       message:
           '${request.email ?? request.name} will see and change the whole '
-          'khata. Only allow your brother or someone you trust.',
+          'khata. Only allow someone you trust.',
       confirmText: 'Allow',
     );
-    if (ok) await _run(() => _sync.approve(request));
+    if (ok) await run(() => _sync.approve(request));
   }
 
   Future<void> _remove(ShopMember member) async {
@@ -142,57 +72,33 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
       confirmText: 'Remove',
       isDanger: true,
     );
-    if (ok) await _run(() => _sync.removeMember(member.uid));
+    if (ok) await run(() => _sync.removeMember(member.uid));
   }
 
-  /// Shares the backup saved before the first upload (e.g. to Drive).
-  Future<void> _shareFirstBackup() async {
-    final Uint8List? bytes = await SyncStore.instance.firstUploadBackup();
+  /// Shares the backup saved before this phone's khata was moved.
+  Future<void> _shareBackup() => run(() async {
+    final Uint8List? bytes = await KhataMover.lastBackup();
     if (bytes == null) return;
     await shareFile(
       bytes,
-      fileName: SyncStore.backupJsonName,
+      fileName: 'udhaar_khata_before_move.json',
       mimeType: 'application/json',
-      text: 'Udhaar Khata backup (before the first upload)',
+      text: 'Udhaar Khata backup (before moving into the shop)',
     );
-  }
+  });
 
-  Future<String?> _askCode() {
-    final TextEditingController controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Join a shop'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          maxLength: 6,
-          style: AppTextStyles.title.copyWith(letterSpacing: 6),
-          textAlign: TextAlign.center,
-          decoration: const InputDecoration(
-            hintText: 'ABC123',
-            helperText:
-                'The code is on the other phone: Settings → Shop & sync',
-            helperMaxLines: 2,
-            counterText: '',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final String code = controller.text.trim();
-              if (code.length == 6) Navigator.pop(context, code);
-            },
-            child: const Text('Join'),
-          ),
-        ],
-      ),
+  Future<void> _delete() async {
+    final String name = _sync.shopName ?? 'the shop';
+    final bool ok = await showConfirmDialog(
+      context,
+      title: 'Delete $name?',
+      message:
+          'The shop closes for you and all staff, on every phone. You can '
+          'bring it back from "My shops"; staff must then join again.',
+      confirmText: 'Delete shop',
+      isDanger: true,
     );
+    if (ok) await run(_sync.deleteShop);
   }
 
   Future<void> _rename() async {
@@ -228,16 +134,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
   }
 
   Future<void> _signOut() async {
-    final bool ok = await showConfirmDialog(
-      context,
-      title: 'Stop syncing?',
-      message:
-          'This phone stops syncing and signs out. The khata stays on this '
-          'phone. You can sign in again any time.',
-      confirmText: 'Stop syncing',
-      isDanger: true,
-    );
-    if (ok) await _run(_sync.signOut);
+    if (await confirmSignOut(context)) await run(_sync.signOut);
   }
 
   @override
@@ -254,8 +151,6 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
               : 'Sync works in the Android app.',
         ),
       ];
-    } else if (!_sync.isSignedIn) {
-      children = _signedOutView();
     } else if (!_sync.inShop) {
       children = _noShopView();
     } else {
@@ -264,108 +159,83 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shop & sync'),
+        title: const Text('Shop & staff'),
         actions: const [
           SyncStatusIcon(),
           SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: Stack(
-        children: [
-          ListView(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            children: children,
-          ),
-          if (_busy)
-            const Positioned.fill(
-              child: ColoredBox(
-                color: Color(0x66000000),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            ),
-        ],
+      body: withSpinner(
+        ListView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          children: children,
+        ),
       ),
     );
   }
 
-  List<Widget> _signedOutView() => [
+  List<Widget> _noShopView() => [
     const _InfoCard(
       icon: Icons.groups_2_outlined,
-      title: 'One khata on both phones',
+      title: 'This khata is not in a shop',
       text:
-          'Sign in with your Google account to share this khata with your '
-          'brother. Both phones work without internet and update each '
-          'other when the internet is back.',
+          'Create a shop to keep the khata safe in the cloud, use it on more '
+          'phones, and give your staff access. It keeps working without '
+          'internet.',
     ),
     const SizedBox(height: AppSpacing.lg),
     FilledButton.icon(
-      onPressed: _busy ? null : () => _run(() async => _sync.signIn()),
-      icon: const Icon(Icons.login),
-      label: const Text('Sign in with Google'),
-    ),
-  ];
-
-  List<Widget> _noShopView() => [
-    if (_sync.waitingForApproval) ...[
-      const _InfoCard(
-        icon: Icons.hourglass_top,
-        title: 'Waiting for the owner',
-        text:
-            'Your request was sent. On the owner\'s phone: Settings → Shop & '
-            'sync → Allow. This phone joins by itself as soon as it is '
-            'allowed (even if you close the app).',
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const MyShopsScreen()),
       ),
-      const SizedBox(height: AppSpacing.md),
-      TextButton(
-        onPressed: _busy ? null : () => _run(_sync.cancelJoin),
-        child: const Text('Cancel request'),
-      ),
-      const SizedBox(height: AppSpacing.lg),
-    ],
-    _InfoCard(
-      icon: Icons.verified_user_outlined,
-      title: 'Signed in as ${_sync.user?.email ?? ''}',
-      text:
-          'First phone (owner): create the shop. A backup is saved on the '
-          'phone, then your khata is uploaded and you get a join code.\n'
-          'Second phone: join with that code; the owner then taps Allow.',
-    ),
-    const SizedBox(height: AppSpacing.lg),
-    FilledButton.icon(
-      onPressed: _busy ? null : _createShop,
-      icon: const Icon(Icons.add_business_outlined),
-      label: Text(
-        'Create "${SettingsController.instance.settings.shopName}"',
-        overflow: TextOverflow.ellipsis,
-      ),
-    ),
-    const SizedBox(height: AppSpacing.md),
-    OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-      onPressed: _busy ? null : _joinShop,
-      icon: const Icon(Icons.vpn_key_outlined),
-      label: const Text('Join with a code'),
-    ),
-    const SizedBox(height: AppSpacing.md),
-    TextButton(
-      onPressed: _busy ? null : _signOut,
-      child: const Text('Sign out'),
+      icon: const Icon(Icons.store_outlined),
+      label: const Text('My shops'),
     ),
   ];
 
   List<Widget> _inShopView() {
-    final String? code = _sync.joinCode;
+    final ShopInfo shop = _sync.shop!;
+    final String code = shop.joinCode;
     final DateTime? last = _sync.lastSyncedAt;
     return [
       Card(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(_sync.shopName ?? 'Shop', style: AppTextStyles.heading),
-              const SizedBox(height: AppSpacing.xs),
-              Text(_statusText(last), style: AppTextStyles.small),
+              ShopLogo(shop: shop, radius: 24),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(shop.name, style: AppTextStyles.heading),
+                    if (shop.phone.isNotEmpty || shop.city.isNotEmpty)
+                      Text(
+                        [
+                          if (shop.city.isNotEmpty) shop.city,
+                          if (shop.phone.isNotEmpty)
+                            PakistaniPhone.display(shop.phone),
+                        ].join(' · '),
+                        style: AppTextStyles.small,
+                      ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(_statusText(last), style: AppTextStyles.small),
+                  ],
+                ),
+              ),
+              if (_sync.isOwner)
+                IconButton(
+                  tooltip: 'Edit shop',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => ShopFormScreen(shop: shop),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -392,13 +262,13 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                   runSpacing: AppSpacing.sm,
                   children: [
                     FilledButton(
-                      onPressed: _busy ? null : () => _approve(request),
+                      onPressed: busy ? null : () => _approve(request),
                       child: const Text('Allow'),
                     ),
                     OutlinedButton(
-                      onPressed: _busy
+                      onPressed: busy
                           ? null
-                          : () => _run(() => _sync.refuse(request)),
+                          : () => run(() => _sync.refuse(request)),
                       child: const Text('Refuse'),
                     ),
                   ],
@@ -408,7 +278,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
           ),
         ),
       ],
-      if (code != null && _sync.isOwner) ...[
+      if (code.isNotEmpty && _sync.isOwner) ...[
         const SizedBox(height: AppSpacing.md),
         Card(
           child: Padding(
@@ -424,8 +294,8 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'On your brother\'s phone: Settings → Shop & sync → Sign '
-                  'in → Join with a code. Then tap Allow here.',
+                  'On the staff member\'s phone: sign in → Join a shop with a '
+                  'code. Then tap Allow here.',
                   style: AppTextStyles.small,
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -480,10 +350,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  [
-                    if (member.role == 'owner') 'Owner',
-                    ?member.email,
-                  ].join(' · '),
+                  [member.roleLabel, ?member.email].join(' · '),
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: member.uid == _sync.user?.uid
@@ -496,7 +363,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
                     ? IconButton(
                         tooltip: 'Remove from shop',
                         icon: const Icon(Icons.person_remove_outlined),
-                        onPressed: _busy ? null : () => _remove(member),
+                        onPressed: busy ? null : () => _remove(member),
                       )
                     : null,
               ),
@@ -504,40 +371,42 @@ class _ShopSyncScreenState extends State<ShopSyncScreen> {
         ),
       ),
       const SizedBox(height: AppSpacing.md),
-      FutureBuilder<DateTime?>(
-        future: SyncStore.instance.firstUploadBackupAt(),
-        builder: (context, snap) {
-          final DateTime? at = snap.data;
-          if (at == null) return const SizedBox.shrink();
-          return Card(
-            child: ListTile(
-              leading: Icon(Icons.save_outlined, color: AppColors.primary),
-              title: const Text('Backup before the first upload'),
-              subtitle: Text(
-                'Saved on this phone · ${formatDate(at)} ${formatTime(at)}',
+      FutureBuilder<Uint8List?>(
+        future: _backup,
+        builder: (context, snap) => snap.data == null
+            ? const SizedBox.shrink()
+            : Card(
+                child: ListTile(
+                  leading: Icon(Icons.save_outlined, color: AppColors.primary),
+                  title: const Text('Backup of this phone\'s old khata'),
+                  subtitle: const Text('Saved before it was moved'),
+                  trailing: IconButton(
+                    tooltip: 'Share the backup',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: _shareBackup,
+                  ),
+                ),
               ),
-              trailing: IconButton(
-                tooltip: 'Share the backup',
-                icon: const Icon(Icons.share_outlined),
-                onPressed: _shareFirstBackup,
-              ),
-            ),
-          );
-        },
       ),
       const SizedBox(height: AppSpacing.lg),
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-        onPressed: _busy ? null : _sync.flushNow,
+        onPressed: busy ? null : _sync.flushNow,
         icon: const Icon(Icons.sync),
         label: const Text('Sync now'),
       ),
       const SizedBox(height: AppSpacing.sm),
       TextButton(
-        onPressed: _busy ? null : _signOut,
+        onPressed: busy ? null : _signOut,
         style: TextButton.styleFrom(foregroundColor: AppColors.gave),
-        child: const Text('Stop syncing & sign out'),
+        child: const Text('Sign out'),
       ),
+      if (_sync.isOwner)
+        TextButton(
+          onPressed: busy ? null : _delete,
+          style: TextButton.styleFrom(foregroundColor: AppColors.gave),
+          child: const Text('Delete shop'),
+        ),
     ];
   }
 

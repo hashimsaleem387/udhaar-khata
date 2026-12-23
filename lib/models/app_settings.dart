@@ -85,7 +85,7 @@ class AppSettings {
   final ThemeChoice theme;
 
   const AppSettings({
-    this.shopName = 'Kohasar Mart',
+    this.shopName = 'My shop',
     this.shopPhone = '',
     this.paymentInfo = '',
     this.globalDefaultDueDays = 7,
@@ -166,6 +166,28 @@ class AppSettings {
       theme: theme ?? this.theme,
     );
   }
+
+  /// The saved names of the settings that belong to the phone, not to a
+  /// khata (the same ones as in [withPhoneSettingsOf]).
+  static const Set<String> phoneKeys = {
+    'theme',
+    'hideAmountsByDefault',
+    'autoHideSeconds',
+    'requireAuthToReveal',
+    'blockScreenshots',
+    'appLockEnabled',
+  };
+
+  /// These settings, with the look, lock and hidden amounts of [other].
+  /// Those belong to the phone, so they stay when another shop opens.
+  AppSettings withPhoneSettingsOf(AppSettings other) => copyWith(
+    theme: other.theme,
+    hideAmountsByDefault: other.hideAmountsByDefault,
+    autoHideSeconds: other.autoHideSeconds,
+    requireAuthToReveal: other.requireAuthToReveal,
+    blockScreenshots: other.blockScreenshots,
+    appLockEnabled: other.appLockEnabled,
+  );
 
   /// Every setting as "key -> text", ready to save.
   Map<String, String> toMap() {

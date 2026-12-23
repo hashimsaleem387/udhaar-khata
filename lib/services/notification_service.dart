@@ -219,6 +219,18 @@ class NotificationService {
     await _plugin.cancelAllPendingNotifications();
   }
 
+  /// Removes planned notifications AND the ones on the screen (they
+  /// belong to a khata that is now closed).
+  Future<void> cancelEverything() async {
+    if (!isSupported) return;
+    try {
+      await init();
+      await _plugin.cancelAll();
+    } catch (error) {
+      debugPrint('Could not clear notifications: $error');
+    }
+  }
+
   /// Shows a notification right now (e.g. "Zahid's promise was broken").
   Future<void> showNow({
     required int id,

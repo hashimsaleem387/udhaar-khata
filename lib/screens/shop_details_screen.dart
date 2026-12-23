@@ -7,6 +7,7 @@ import '../core/theme/app_text_styles.dart';
 import '../core/utils/pakistani_phone.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
+import '../services/sync/shop_sync.dart';
 
 /// Your shop's name, phone and payment details. They fill the
 /// {shop_name}, {shop_phone} and {payment_info} parts of reminders.
@@ -23,6 +24,10 @@ class _ShopDetailsScreenState extends State<ShopDetailsScreen> {
   late final TextEditingController _phone;
   late final TextEditingController _payment;
   bool _saving = false;
+
+  /// In a shop, the name and phone are the shop's (the same on every
+  /// phone): the owner changes them in Shop & staff.
+  final bool _inShop = ShopSync.instance.inShop;
 
   @override
   void initState() {
@@ -82,6 +87,7 @@ class _ShopDetailsScreenState extends State<ShopDetailsScreen> {
           children: [
             TextFormField(
               controller: _name,
+              enabled: !_inShop,
               decoration: const InputDecoration(labelText: 'Shop name'),
               textCapitalization: TextCapitalization.words,
               validator: (v) =>
@@ -90,12 +96,21 @@ class _ShopDetailsScreenState extends State<ShopDetailsScreen> {
             const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _phone,
+              enabled: !_inShop,
               decoration: const InputDecoration(
                 labelText: 'Shop phone (optional)',
                 hintText: '0300 1234567',
               ),
               keyboardType: TextInputType.phone,
             ),
+            if (_inShop) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'The owner changes the name and phone in Settings → Shop & '
+                'staff.',
+                style: AppTextStyles.small,
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _payment,

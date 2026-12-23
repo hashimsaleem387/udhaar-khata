@@ -62,15 +62,16 @@ service cloud.firestore {
 
     // ------------------------------------------- each person's own note
 
-    // Which shop I am in (to rejoin after reinstalling the app). Only
-    // for a shop I really am a member of.
-    match /users/{uid} {
-      allow get: if signedIn() && me() == uid;
+    // "My shops": which shops I am in, so they all come back on a new
+    // phone. Only I can read it, and I can only list a shop I really am a
+    // member of. (It gives no access: that is the member list's job.)
+    match /users/{uid}/shops/{shopId} {
+      allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && after().keys().hasOnly(['shopId'])
-        && after().shopId is string
-        && existsAfter(memberPath(after().shopId, me()));
-      allow list, delete: if false;
+        && after().keys().hasOnly(['at'])
+        && after().at == request.time
+        && existsAfter(memberPath(shopId, me()));
+      allow delete: if signedIn() && me() == uid;
     }
 
     // -------------------------------------------------------- join code
@@ -89,15 +90,39 @@ service cloud.firestore {
 
     // ------------------------------------------------------------- shop
 
+    // Text of at most this many letters, or missing.
+    function shortText(field, letters) {
+      return after().get(field, '') is string
+        && after().get(field, '').size() <= letters;
+    }
+    // The details the owner types in. The logo is a small picture as text.
+    function shopDetailsOk() {
+      return after().name is string && after().name.size() > 0
+        && shortText('name', 60)
+        && shortText('ownerName', 60)
+        && shortText('phone', 20)
+        && shortText('city', 40)
+        && shortText('logo', 150000);
+    }
+
     match /shops/{shopId} {
       allow get: if isMember(shopId);
       allow create: if signedIn()
-        && after().keys().hasOnly(['name', 'ownerUid', 'joinCode', 'createdAt'])
+        && after().keys().hasOnly(['name', 'ownerName', 'phone', 'city',
+          'logo', 'ownerUid', 'joinCode', 'createdAt'])
+        && shopDetailsOk()
         && after().ownerUid == me()
         && after().createdAt == request.time
         && existsAfter(memberPath(shopId, me()));
-      // Only the owner may rename the shop. Owner, code and date stay.
-      allow update: if isOwner(shopId) && changedKeys().hasOnly(['name']);
+      // Only the owner may change the shop's details. Owner, code and
+      // creation date never change.
+      allow update: if isOwner(shopId) && shopDetailsOk()
+        && changedKeys().hasOnly(['name', 'ownerName', 'phone', 'city', 'logo']);
+      // Only the owner may delete the shop, or bring it back. It is only
+      // MARKED deleted (the app also removes the staff and the join code).
+      allow update: if isOwner(shopId)
+        && changedKeys().hasOnly(['deletedAt'])
+        && (!('deletedAt' in after()) || after().deletedAt == request.time);
       allow list, delete: if false;
 
       // ------------------------------------------------------ members

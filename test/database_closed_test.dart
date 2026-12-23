@@ -5,6 +5,7 @@ import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:udhaar_khata/data/app_database.dart';
+import 'package:udhaar_khata/data/khata_registry.dart';
 import 'package:udhaar_khata/data/customer_repository.dart';
 import 'package:udhaar_khata/models/customer.dart';
 
@@ -28,7 +29,7 @@ void main() {
   tearDown(() => tempDir.deleteSync(recursive: true));
 
   test('peeking at the version never closes the open database', () async {
-    final String path = join(tempDir.path, AppDatabase.fileName);
+    final String path = join(tempDir.path, KhataRegistry.firstLocalFile);
     final AppDatabase app = AppDatabase(
       factoryOverride: databaseFactoryFfi,
       pathOverride: path,
@@ -53,7 +54,7 @@ void main() {
   });
 
   test('if something else closes the database, saving still works', () async {
-    final String path = join(tempDir.path, AppDatabase.fileName);
+    final String path = join(tempDir.path, KhataRegistry.firstLocalFile);
     final AppDatabase app = AppDatabase(
       factoryOverride: databaseFactoryFfi,
       pathOverride: path,
