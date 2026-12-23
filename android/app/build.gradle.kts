@@ -75,13 +75,15 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (e2e) applicationIdSuffix = ".e2e"
     }
 
     signingConfigs {
         create("release") {
             if (signingProblem == null) {
                 keyAlias = keyProperties.getProperty("keyAlias")
-                keyPassword = keyProperties.getProperty("keyPassword")
+                // A PKCS12 key file has ONE password, for the file and the key.
+                keyPassword = keyProperties.getProperty("storePassword")
                 storeFile = file(keyProperties.getProperty("storeFile"))
                 storePassword = keyProperties.getProperty("storePassword")
             }
@@ -90,7 +92,7 @@ android {
 
     buildTypes {
         debug {
-            if (e2e) applicationIdSuffix = ".e2e"
+            // (The id for end-to-end tests is set in defaultConfig.)
         }
         release {
             // Only ever the upload key (never the debug key).
