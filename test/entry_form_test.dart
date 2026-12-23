@@ -11,6 +11,48 @@ import 'package:udhaar_khata/screens/entry_form_screen.dart';
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
+  testWidgets('the Undo bar of the last entry never covers Save', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Last entry saved'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => EntryFormScreen(
+                      customer: Customer(
+                        id: 1,
+                        name: 'Ali',
+                        createdAt: DateTime(2026),
+                      ),
+                      type: EntryType.creditGiven,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Next entry'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Next entry'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Last entry saved'), findsNothing);
+    expect(find.text('Save').hitTestable(), findsOneWidget);
+  });
+
   Future<void> openForm(WidgetTester tester, EntryType type) async {
     await tester.pumpWidget(
       MaterialApp(

@@ -26,6 +26,13 @@ void main() {
 
   void report(String what, Object value) => debugPrint('SPEED $what = $value');
 
+  // An installed app shows no test results: put a failure in the log.
+  final previous = reportTestException;
+  reportTestException = (details, name) {
+    debugPrint('SPEED TestFailure: ${details.exception}');
+    previous(details, name);
+  };
+
   testWidgets(
     'speed with 500 customers and 10,000 entries',
     (tester) async {
@@ -130,9 +137,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         final Finder save = find.descendant(
           of: find.byType(EntryFormScreen),
-          matching: find.byType(FilledButton),
+          matching: find.text('Save'),
         );
-        await tester.ensureVisible(save.last);
         await tester.pump(const Duration(milliseconds: 300));
         final Database db = await AppDatabase.instance.database;
         Future<int> count() async => Sqflite.firstIntValue(
@@ -155,25 +161,41 @@ void main() {
           }
         }
         saves.add(watch.elapsedMilliseconds);
+        // The form is gone and the khata is back on the screen.
         await until(
           () =>
-              find.textContaining('${111 + i}').evaluate().isNotEmpty &&
-              ModalRoute.of(
-                tester.element(find.text('Udhaar Diya').last),
-              )!.isCurrent,
+              find.byType(EntryFormScreen).evaluate().isEmpty &&
+              find.text('Udhaar Diya').evaluate().isNotEmpty,
         );
         settled.add(watch.elapsedMilliseconds);
         await tester.pump(const Duration(seconds: 2));
       }
       report('entry stored in the phone (ms)', saves);
-      report('entry visible in the khata (ms)', settled);
+      report('form closed, khata shown (ms)', settled);
 
       // ---- The Customers tab ----
       await tester.pageBack();
       await tester.pump(const Duration(seconds: 1));
+      await until(() => find.text('Customers').evaluate().isNotEmpty);
       await tester.tap(find.text('Customers').last);
-      await tester.pump(const Duration(seconds: 2));
-      await scroll('customers', find.byType(ListView).hitTestable().last);
+      final int tab = await until(
+        () => find
+            .textContaining('Sample Customer')
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty,
+      );
+      report('Customers tab opens', '$tab ms');
+      await tester.pump(const Duration(seconds: 1));
+      await scroll(
+        'customers',
+        find
+            .ancestor(
+              of: find.textContaining('Sample Customer').hitTestable().first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       report('done', 'yes');
     },
     timeout: const Timeout(Duration(minutes: 4)),

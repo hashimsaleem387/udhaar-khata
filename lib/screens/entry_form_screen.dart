@@ -114,6 +114,10 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     _items.addListener(_redraw);
     _amountController.addListener(_redraw);
     if (_canItemize) _loadPastItems();
+    // The "saved · Undo" bar of the entry before would lie over Save.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
+    });
   }
 
   void _redraw() {
