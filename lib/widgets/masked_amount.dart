@@ -136,52 +136,18 @@ class HiddenAmountPill extends StatelessWidget {
           ),
           // The blur grows with the text, so big and small amounts look
           // equally unreadable.
-          child: _DrawnOnce(
-            // A new look needs a new picture.
-            key: ValueKey((style, MediaQuery.textScalerOf(context))),
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                sigmaX: size * 0.28,
-                sigmaY: size * 0.28,
-                tileMode: TileMode.decal,
-              ),
-              child: Text(MaskedAmount.fakeAmount, style: style),
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: size * 0.28,
+              sigmaY: size * 0.28,
+              tileMode: TileMode.decal,
             ),
+            child: Text(MaskedAmount.fakeAmount, style: style),
           ),
         ),
       ),
     );
   }
-}
-
-/// Draws [child] once and then shows that picture. A blur is slow to draw,
-/// and a list full of them made scrolling stutter on simple phones.
-class _DrawnOnce extends StatefulWidget {
-  final Widget child;
-
-  const _DrawnOnce({super.key, required this.child});
-
-  @override
-  State<_DrawnOnce> createState() => _DrawnOnceState();
-}
-
-class _DrawnOnceState extends State<_DrawnOnce> {
-  final SnapshotController _picture = SnapshotController(
-    allowSnapshotting: true,
-  );
-
-  @override
-  void dispose() {
-    _picture.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SnapshotWidget(
-    controller: _picture,
-    mode: SnapshotMode.permissive,
-    child: widget.child,
-  );
 }
 
 /// The shared "tap a hidden amount to peek" behaviour, used by
