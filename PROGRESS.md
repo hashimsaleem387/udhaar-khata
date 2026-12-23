@@ -5,16 +5,23 @@ Branch: `phase-1-accounts-shops` (not pushed). Firebase project:
 `udhaar-khata-22658` (Udhaar Khata's own, free plan). Nothing has been
 deployed, and nothing paid was switched on.
 
-| Step | State |
-|---|---|
-| 0. Baseline commit | Done |
-| 1. Google sign-in | Built for Android and web. Not yet tried with a real Google account. Phone OTP is off (`PHONE_LOGIN`) |
-| 2. Profile + shop, data comes back | Done, passed on the phone. The profile is the owner's name, phone and city on the shop form |
-| 3. Data per shop, rules, A cannot see B | Done, 45 rules tests. Rules NOT published by this work |
-| 4. Safe move of the old khata | Done, passed on the phone (backup first, numbers compared, old file kept) |
-| 5. Offline + sync, who changed what | Done, passed on the phone. The web app also opens offline |
-| 6. No overflows on small phones | Done: 320 dp, text up to x2, keyboard open |
-| 7. Release web + signed APK | Web: built in `build/web`. APK: BLOCKED, see 1 below |
+Status on 23 Dec 2026: 807 Flutter tests and 45 rules tests pass; analyzer
+has no errors or warnings (2 info notes in `tool/_inspect.dart`).
+
+| Step | Status | Proof | Still missing |
+|---|---|---|---|
+| 1. Google sign-in | Partly | `sign_in_service.dart`, `test/sign_in_test.dart`; Google is switched on in the project | A real Google account; the release key in Firebase |
+| 2. Profile + shop, data comes back | Done | `integration_test/shops_test.dart` on the Infinix ("both shops found", "khata downloaded") | - |
+| 3. Data per shop, A cannot see B | Partly | `firestore_tests/isolation.test.js`, `rules.test.js` | Publishing these rules |
+| 4. Safe move of the old khata | Partly | `khata_mover.dart`, `test/khata_merge_test.dart`, "cloud numbers match" on the Infinix | Hashim's real khata has not been moved |
+| 5. Offline, sync, who changed what | Done | "offline changes arrived, signed" on the Infinix, `two_users_offline.test.js` | - |
+| 6. No overflows on small phones | Done | `test/small_phone_test.dart`, `test/screen_audit_test.dart` | - |
+| 7. Release web + signed APK | Partly | `build/web` works in Chrome on the Infinix | The signed APK (key password, see 1 below) |
+
+Steps 2, 4 and 5 were proven with made-up people on local Firebase
+emulators, not on the real project.
+
+Waiting for Hashim's reply before any new work.
 
 ## To do, in this order
 1. **Hashim:** in `android/key.properties`, make `keyPassword` the same as
