@@ -195,6 +195,25 @@ class KhataRegistry {
     );
   }
 
+  /// The account was deleted: forgets its shops and notes. Returns the
+  /// khata files that belonged to it.
+  Future<List<String>> forgetAccount(String uid) async {
+    final Database db = await _db;
+    final rows = await db.query(
+      'shops',
+      columns: ['file'],
+      where: 'uid = ?',
+      whereArgs: [uid],
+    );
+    await db.delete('shops', where: 'uid = ?', whereArgs: [uid]);
+    await db.delete(
+      'notes',
+      where: 'key IN (?, ?)',
+      whereArgs: ['creating.$uid', 'joining.$uid'],
+    );
+    return [for (final row in rows) row['file'] as String];
+  }
+
   /// The shops of ONE account (never those of another account that used
   /// this phone).
   Future<List<ShopInfo>> shopsOf(String uid) async {

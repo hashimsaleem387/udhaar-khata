@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../core/config/app_config.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../models/app_settings.dart';
@@ -77,6 +79,16 @@ class SettingsScreen extends StatelessWidget {
             'Backup & restore',
             'Save all data to a file, or bring it back',
             const BackupScreen(),
+          ),
+          ListTile(
+            leading: const Icon(Icons.policy_outlined),
+            title: const Text('Privacy policy'),
+            subtitle: const Text('What the app keeps, and how to delete it'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => launchUrl(
+              Uri.parse(AppConfig.privacyPolicyUrl),
+              mode: LaunchMode.externalApplication,
+            ),
           ),
           const Divider(),
           const _LookPicker(),

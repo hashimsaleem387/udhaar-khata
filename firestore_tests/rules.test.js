@@ -201,10 +201,12 @@ test('only the owner deletes the shop; staff lose access, the khata stays', asyn
 
 // ------------------------------------------------------------- members
 
-test('only the owner removes members, and never himself', async () => {
+test('only the owner removes others, and never himself from an open shop', async () => {
   await shopWithBrother(env);
   await assertFails(dbOf(env, BROTHER).doc(`shops/${SHOP}/members/${OWNER}`).delete());
-  await assertFails(dbOf(env, BROTHER).doc(`shops/${SHOP}/members/${BROTHER}`).delete());
+  // (Staff may take THEMSELVES out: see erase_and_retry.test.js.)
+  await askToJoin(dbOf(env, STRANGER), STRANGER);
+  await assertFails(dbOf(env, STRANGER).doc(`shops/${SHOP}/members/${BROTHER}`).delete());
   await assertFails(dbOf(env, OWNER).doc(`shops/${SHOP}/members/${OWNER}`).delete());
   await assertSucceeds(dbOf(env, OWNER).doc(`shops/${SHOP}/members/${BROTHER}`).delete());
   // Removed = no access any more.

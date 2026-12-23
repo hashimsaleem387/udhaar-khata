@@ -102,6 +102,36 @@ class SignInService {
     );
   }
 
+  /// Asks who it is once more, before deleting the account (Firebase
+  /// wants a fresh sign-in for that). False if cancelled.
+  Future<bool> confirmIdentity() async {
+    final User user = FirebaseAuth.instance.currentUser!;
+    if (kIsWeb) {
+      try {
+        await user.reauthenticateWithPopup(GoogleAuthProvider());
+        return true;
+      } on FirebaseAuthException catch (error) {
+        if (isPopupCancelled(error.code)) return false;
+        rethrow;
+      }
+    }
+    final GoogleSignInAccount account;
+    try {
+      account = await (await _google()).authenticate();
+    } on GoogleSignInException catch (error) {
+      if (error.code == GoogleSignInExceptionCode.canceled) return false;
+      rethrow;
+    }
+    await user
+        .reauthenticateWithCredential(
+          GoogleAuthProvider.credential(
+            idToken: account.authentication.idToken,
+          ),
+        )
+        .timeout(const Duration(seconds: 25));
+    return true;
+  }
+
   Future<void> signOut() async {
     try {
       if (!kIsWeb) await (await _google()).signOut();

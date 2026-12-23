@@ -12,6 +12,9 @@ rules_version = '2';
 //     deleted. Nothing in the khata is ever deleted: a deleted customer
 //     is only marked `deleted: true`, a deleted entry gets a new version
 //     with `is_deleted = 1`.
+//   * The one exception is "Delete my account": the OWNER may erase their
+//     own shop, and only after closing it (deletedAt is set). Staff may
+//     take only themselves out.
 //   * Everything not allowed below is refused.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -35,6 +38,10 @@ service cloud.firestore {
     }
     function isOwner(shopId) {
       return signedIn() && get(shopPath(shopId)).data.ownerUid == me();
+    }
+    // The owner closed this shop ("Delete shop").
+    function isClosed(shopId) {
+      return 'deletedAt' in get(shopPath(shopId)).data;
     }
     // The document as it will be after this write.
     function after() {
@@ -123,7 +130,8 @@ service cloud.firestore {
       allow update: if isOwner(shopId)
         && changedKeys().hasOnly(['deletedAt'])
         && (!('deletedAt' in after()) || after().deletedAt == request.time);
-      allow list, delete: if false;
+      allow delete: if isOwner(shopId) && isClosed(shopId);
+      allow list: if false;
 
       // ------------------------------------------------------ members
 
@@ -145,9 +153,11 @@ service cloud.firestore {
         allow update: if signedIn() && me() == uid
           && changedKeys().hasOnly(['name'])
           && after().name is string && after().name.size() <= 40;
-        // Only the owner removes members (never himself).
-        allow delete: if isOwner(shopId)
-          && uid != get(shopPath(shopId)).data.ownerUid;
+        // The owner removes members, and staff may leave. The owner goes
+        // only together with the closed shop.
+        allow delete: if signedIn()
+          && (isOwner(shopId) || me() == uid)
+          && (uid != get(shopPath(shopId)).data.ownerUid || isClosed(shopId));
       }
 
       // ------------------------------------------------ join requests
@@ -166,7 +176,9 @@ service cloud.firestore {
         allow update: if isOwner(shopId)
           && changedKeys().hasOnly(['status'])
           && after().status in ['approved', 'refused'];
-        allow delete: if false;
+        // Deleting an account also takes its name and email from here.
+        allow delete: if signedIn()
+          && (me() == uid || (isOwner(shopId) && isClosed(shopId)));
       }
 
       // ------------------------------------------------------- khata
@@ -185,7 +197,7 @@ service cloud.firestore {
           && unchanged('created_by')
           && unchanged('created_at')
           && notOlder();
-        allow delete: if false;
+        allow delete: if isOwner(shopId) && isClosed(shopId);
       }
 
       match /promises/{id} {
@@ -198,10 +210,11 @@ service cloud.firestore {
           && unchanged('created_by')
           && unchanged('created_at')
           && notOlder();
-        allow delete: if false;
+        allow delete: if isOwner(shopId) && isClosed(shopId);
       }
 
-      // One version of one entry. Never changed, never deleted.
+      // One version of one entry. Never changed, and only ever erased
+      // together with the whole closed shop.
       match /entryVersions/{id} {
         allow read: if isMember(shopId);
         allow create: if isMember(shopId) && stampedNow()
@@ -213,7 +226,7 @@ service cloud.firestore {
         // sending) is fine: only the server time may differ.
         allow update: if isMember(shopId) && stampedNow()
           && changedKeys().hasOnly(['server_at']);
-        allow delete: if false;
+        allow delete: if isOwner(shopId) && isClosed(shopId);
       }
     }
   }

@@ -970,7 +970,17 @@ class ShopSync extends ChangeNotifier {
   Future<void> deleteShop() async {
     _requireOwner();
     final ShopInfo shop = _shop!;
-    final members = await _shopRef
+    await _closeShop(shop);
+    await _registry.saveShop(user!.uid, shop.copyWith(isDeleted: true));
+    await _switchTo(null);
+    _shops = await _registry.shopsOf(user!.uid);
+    notifyListeners();
+  }
+
+  /// In the cloud: marks the shop deleted, and takes the staff and the
+  /// join code away.
+  Future<void> _closeShop(ShopInfo shop) async {
+    final members = await _shopDoc(shop.id)
         .collection('members')
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 20));
@@ -985,10 +995,6 @@ class ShopSync extends ChangeNotifier {
           tx.delete(_fs.collection('joinCodes').doc(shop.joinCode));
         })
         .timeout(const Duration(seconds: 20));
-    await _registry.saveShop(user!.uid, shop.copyWith(isDeleted: true));
-    await _switchTo(null);
-    _shops = await _registry.shopsOf(user!.uid);
-    notifyListeners();
   }
 
   /// Brings a deleted shop back (owner only). Staff must join again.
@@ -1097,6 +1103,86 @@ class ShopSync extends ChangeNotifier {
     await _store.setActor(null);
     _shops = [];
     notifyListeners();
+  }
+
+  // ------------------------------------------------------ delete account
+
+  /// Erases this account for good: every shop it owns (with the whole
+  /// khata, for the staff too), its place in other people's shops, its
+  /// shop files on this phone, and the sign-in itself.
+  ///
+  /// [confirm] asks who it is once more. False = cancelled, and nothing
+  /// was erased. Safe to repeat if it was cut off half-way: the sign-in
+  /// goes last, so the rest can always be finished.
+  Future<bool> deleteAccount({Future<bool> Function()? confirm}) async {
+    _requireReady();
+    final User me = user!;
+    if (!await (confirm ?? SignInService.instance.confirmIdentity)()) {
+      return false;
+    }
+    const GetOptions server = GetOptions(source: Source.server);
+    final list = await _online(() => _myShops(me.uid).get(server));
+    if (_shop != null) await _switchTo(null);
+    // Nothing may still be on its way to a shop that is being erased.
+    await _online(_fs.waitForPendingWrites);
+    for (final link in list.docs) {
+      final ShopInfo? shop = await _online(() => _fetchShop(link.id));
+      if (shop != null && shop.isOwner) {
+        await _eraseShop(shop);
+      } else if (shop != null) {
+        final ref = _shopDoc(shop.id);
+        await _online(
+          () =>
+              (_fs.batch()
+                    ..delete(ref.collection('joinRequests').doc(me.uid))
+                    ..delete(ref.collection('members').doc(me.uid)))
+                  .commit(),
+        );
+      }
+      await _online(link.reference.delete);
+    }
+    await _online(me.delete);
+    await cancelJoin();
+    for (final String file in await _registry.forgetAccount(me.uid)) {
+      await AppDatabase.file(file).deleteFile();
+    }
+    await signOut();
+    return true;
+  }
+
+  /// Erases one shop of mine: first closed for everyone, then its khata,
+  /// and the shop itself last.
+  Future<void> _eraseShop(ShopInfo shop) async {
+    if (!shop.isDeleted) await _closeShop(shop);
+    final DocumentReference<Map<String, dynamic>> ref = _shopDoc(shop.id);
+    for (final String name in [
+      CloudCollections.entryVersions,
+      CloudCollections.promises,
+      CloudCollections.customers,
+      'joinRequests',
+    ]) {
+      while (true) {
+        final page = await _online(
+          () => ref
+              .collection(name)
+              .limit(300)
+              .get(const GetOptions(source: Source.server)),
+        );
+        if (page.docs.isEmpty) break;
+        final WriteBatch batch = _fs.batch();
+        for (final doc in page.docs) {
+          batch.delete(doc.reference);
+        }
+        await _online(batch.commit);
+      }
+    }
+    await _online(
+      () =>
+          (_fs.batch()
+                ..delete(ref.collection('members').doc(shop.ownerUid))
+                ..delete(ref))
+              .commit(),
+    );
   }
 
   // ------------------------------------------------------------- names

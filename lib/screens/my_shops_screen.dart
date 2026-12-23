@@ -71,6 +71,26 @@ class _MyShopsScreenState extends State<MyShopsScreen>
     if (await confirmSignOut(context)) await run(_sync.signOut);
   }
 
+  Future<void> _deleteAccount() async {
+    final int owned = [
+      ..._sync.shops,
+      ..._sync.deletedShops,
+    ].where((s) => s.isOwner).length;
+    final bool ok = await showConfirmDialog(
+      context,
+      title: 'Delete your account?',
+      message:
+          'This erases your sign-in'
+          '${owned == 0 ? '' : ' and your ${owned == 1 ? 'shop' : '$owned shops'} with the whole khata, for your staff too'}. '
+          'It can NOT be undone. If you want to keep a copy, first make one '
+          'in Settings → Backup & restore.\n\n'
+          'In other people\'s shops, entries you made stay in their khata.',
+      confirmText: 'Delete for good',
+      isDanger: true,
+    );
+    if (ok && mounted) await run(_sync.deleteAccount);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -236,6 +256,11 @@ class _MyShopsScreenState extends State<MyShopsScreen>
         onPressed: busy ? null : _signOut,
         style: TextButton.styleFrom(foregroundColor: AppColors.gave),
         child: const Text('Sign out'),
+      ),
+      TextButton(
+        onPressed: busy ? null : _deleteAccount,
+        style: TextButton.styleFrom(foregroundColor: AppColors.gave),
+        child: const Text('Delete my account'),
       ),
     ];
   }

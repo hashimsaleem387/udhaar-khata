@@ -8,6 +8,13 @@ class AppConfig {
   /// the Firebase console).
   static const bool phoneLogin = bool.fromEnvironment('PHONE_LOGIN');
 
+  /// The web pages Google Play asks for (they are in the web/ folder and
+  /// go online with `firebase deploy --only hosting`).
+  static const String privacyPolicyUrl =
+      'https://udhaar-khata-22658.web.app/privacy-policy.html';
+  static const String deleteAccountUrl =
+      'https://udhaar-khata-22658.web.app/delete-account.html';
+
   /// Tests only: the computer running the local Firebase emulators, e.g.
   /// `--dart-define=FIREBASE_EMULATOR=127.0.0.1`. Ignored in release
   /// builds. Empty = the real Firebase project.
