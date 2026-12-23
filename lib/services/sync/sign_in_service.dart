@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 /// The ways to sign in: Google, and an SMS code (only used when
@@ -23,6 +24,7 @@ class SignInService {
 
   /// Opens the Google account picker. Returns false if cancelled.
   Future<bool> google() async {
+    if (kIsWeb) return _googleInBrowser();
     final GoogleSignInAccount account;
     try {
       account = await (await _google()).authenticate();
@@ -35,6 +37,29 @@ class SignInService {
     );
     return true;
   }
+
+  /// On the web Firebase opens Google's own sign-in window.
+  Future<bool> _googleInBrowser() async {
+    try {
+      await FirebaseAuth.instance.signInWithPopup(
+        GoogleAuthProvider()
+          // Always ask which account: a shop computer is often shared.
+          ..setCustomParameters({'prompt': 'select_account'}),
+      );
+      return true;
+    } on FirebaseAuthException catch (error) {
+      if (isPopupCancelled(error.code)) return false;
+      rethrow;
+    }
+  }
+
+  /// The person closed Google's window (or opened it twice): not an error.
+  @visibleForTesting
+  static bool isPopupCancelled(String code) => const {
+    'popup-closed-by-user',
+    'cancelled-popup-request',
+    'user-cancelled',
+  }.contains(code);
 
   /// Sends an SMS code to a number like "+923001234567". Returns the id
   /// needed by [confirmCode], or null if the phone read the SMS by itself
@@ -75,7 +100,7 @@ class SignInService {
 
   Future<void> signOut() async {
     try {
-      await (await _google()).signOut();
+      if (!kIsWeb) await (await _google()).signOut();
     } catch (_) {
       // Not signed in with Google, or no Google on this phone.
     }

@@ -148,7 +148,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen>
           text: _sync.isSupported
               ? 'Firebase could not start. Check the internet and open the '
                     'app again.'
-              : 'Sync works in the Android app.',
+              : 'Sync works in the Android app and on the web.',
         ),
       ];
     } else if (!_sync.inShop) {

@@ -18,6 +18,15 @@ String friendlySyncError(Object error) {
       text.contains('network')) {
     return 'No internet. Connect and try again.';
   }
+  if (text.contains('popup-blocked')) {
+    return 'The browser blocked Google\'s window. Allow pop-ups for this '
+        'page and try again.';
+  }
+  if (text.contains('unauthorized-domain') ||
+      text.contains('operation-not-allowed') ||
+      text.contains('clientConfigurationError')) {
+    return 'Google sign-in is not set up for this version of the app yet.';
+  }
   if (text.contains('permission-denied')) {
     return 'Not allowed. Check the code, or ask the shop owner.';
   }

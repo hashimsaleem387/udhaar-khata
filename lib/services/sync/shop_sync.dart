@@ -104,9 +104,9 @@ class ShopSync extends ChangeNotifier {
   final SyncStore _store = SyncStore.instance;
   final KhataRegistry _registry = KhataRegistry.instance;
 
-  /// Firebase is only set up for Android (not the web/desktop builds).
+  /// Firebase is set up for Android and the web (not iOS or desktop).
   bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      kIsWeb || defaultTargetPlatform == TargetPlatform.android;
 
   bool _ready = false;
   bool get isReady => _ready;
@@ -398,6 +398,8 @@ class ShopSync extends ChangeNotifier {
     _fs.settings = _fs.settings.copyWith(
       persistenceEnabled: true,
       cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      // Web: the app may be open in two tabs at once.
+      webPersistentTabManager: const WebPersistentMultipleTabManager(),
     );
     _ready = true;
 
