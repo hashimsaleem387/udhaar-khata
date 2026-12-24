@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/utils/safe_log.dart';
 import '../data/data_changes.dart';
 import '../data/settings_repository.dart';
 import '../models/app_settings.dart';
@@ -28,8 +29,8 @@ class SettingsController extends ChangeNotifier {
   Future<void> load() async {
     try {
       _settings = await _repository.load();
-    } catch (error) {
-      debugPrint('Could not load settings: $error');
+    } catch (error, stack) {
+      logError('Could not load settings', error, stack);
     }
     notifyListeners();
   }

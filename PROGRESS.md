@@ -19,7 +19,7 @@ analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.da
 3. [ ] Silent failures, no message: archive, restore, delete entry, Undo (entry,
    bad debt), cancel promise, delete template, cancel / skip / send / resume a
    reminder, send queue, all switches in Settings, privacy policy link.
-4. [ ] Personal data in the log: a failed call, SMS or WhatsApp writes the phone
+4. [x] Personal data in the log: a failed call, SMS or WhatsApp writes the phone
    number and message; some sync and database errors are logged unfiltered.
 5. [ ] Promise form and udhaar form: if asking for the notification permission
    fails, Save stays grey for ever (promise) or nothing is saved (udhaar).

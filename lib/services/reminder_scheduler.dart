@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/utils/date_format.dart';
 import '../core/utils/money_format.dart';
+import '../core/utils/safe_log.dart';
 import '../data/auto_reminder_repository.dart';
 import '../data/customer_repository.dart';
 import '../data/data_changes.dart';
@@ -90,8 +91,8 @@ class ReminderScheduler {
               customer.phone != null && (promise?.remindCustomer ?? true),
         );
       }
-    } catch (error) {
-      debugPrint('Could not plan reminders: $error');
+    } catch (error, stack) {
+      logError('Could not plan reminders', error, stack);
     }
   }
 

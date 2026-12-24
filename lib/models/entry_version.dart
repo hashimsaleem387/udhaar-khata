@@ -40,9 +40,7 @@ class EntryVersion {
     customerUid: row['customer_uid'] as String,
     authorUid: row['author_uid'] as String?,
     at: DateTime.parse(row['at'] as String),
-    data: Map<String, Object?>.from(
-      jsonDecode(row['data'] as String) as Map,
-    ),
+    data: Map<String, Object?>.from(jsonDecode(row['data'] as String) as Map),
     prevVersionUid: row['prev_version_uid'] as String?,
   );
 

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/safe_log.dart';
 import 'models/app_settings.dart';
 import 'screens/root_gate.dart';
 import 'services/auth_service.dart';
@@ -57,8 +58,8 @@ Future<void> _waitForFonts() async {
       AppTextStyles.bodyBold,
       AppTextStyles.amountLarge,
     ]).timeout(const Duration(seconds: 3));
-  } catch (error) {
-    debugPrint('Fonts not ready, using the default font: $error');
+  } catch (error, stack) {
+    logError('Fonts not ready, using the default font', error, stack);
   }
 }
 
@@ -161,8 +162,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       await registerDailyCheck();
       final launch = await notifications.launchResponse();
       if (launch != null) await _router.handle(launch);
-    } catch (error) {
-      debugPrint('Could not start reminders: $error');
+    } catch (error, stack) {
+      logError('Could not start reminders', error, stack);
     }
   }
 
@@ -171,8 +172,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Future<void> _checkPromises() async {
     try {
       await runDailyCheck(notify: false);
-    } catch (error) {
-      debugPrint('Promise check failed: $error');
+    } catch (error, stack) {
+      logError('Promise check failed', error, stack);
     }
   }
 

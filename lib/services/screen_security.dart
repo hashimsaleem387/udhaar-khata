@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/utils/safe_log.dart';
+
 /// Blocks screenshots and screen recording, and hides the app's preview in
 /// the recent-apps screen (Android's FLAG_SECURE).
 ///
@@ -23,9 +25,9 @@ class ScreenSecurity {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod<void>('setSecure', {'enabled': enabled});
-    } catch (error) {
+    } catch (error, stack) {
       // E.g. in tests, where there is no Android side.
-      debugPrint('Could not change the screenshot block: $error');
+      logError('Could not change the screenshot block', error, stack);
     }
   }
 }

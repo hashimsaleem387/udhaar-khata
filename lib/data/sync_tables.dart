@@ -66,7 +66,8 @@ const List<String> syncedPromiseColumns = [
 /// written by SQLite itself inside the triggers.
 const String _now = "strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')";
 const String _actor = '(SELECT actor_uid FROM sync_control WHERE id = 1)';
-const String _notApplying = '(SELECT applying FROM sync_control WHERE id = 1) = 0';
+const String _notApplying =
+    '(SELECT applying FROM sync_control WHERE id = 1) = 0';
 
 /// A new random uid made by SQLite: 20 hex letters.
 const String _newUid = 'lower(hex(randomblob(10)))';
@@ -180,7 +181,12 @@ Future<void> _createTriggers(DatabaseExecutor db) async {
     ),
   ];
 
-  for (final (String table, String kind, List<String> columns, bool hasCreatedBy)
+  for (final (
+        String table,
+        String kind,
+        List<String> columns,
+        bool hasCreatedBy,
+      )
       in tables) {
     final String createdBy = hasCreatedBy
         ? 'created_by = COALESCE(created_by, $_actor),'

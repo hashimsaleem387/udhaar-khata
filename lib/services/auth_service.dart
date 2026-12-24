@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../core/utils/safe_log.dart';
+
 /// Asks for the phone's own fingerprint, face, PIN or pattern.
 ///
 /// We never see or store the PIN: the phone checks it and only tells us
@@ -31,8 +33,8 @@ class AuthService {
     if (!isSupportedPlatform) return false;
     try {
       return await _auth.isDeviceSupported();
-    } catch (error) {
-      debugPrint('Could not check the screen lock: $error');
+    } catch (error, stack) {
+      logError('Could not check the screen lock', error, stack);
       return false;
     }
   }
@@ -52,10 +54,10 @@ class AuthService {
       );
     } on LocalAuthException catch (error) {
       // Cancelled, too many tries, etc.
-      debugPrint('Authentication failed: ${error.code}');
+      debugPrint('Authentication not passed: ${error.code}');
       return false;
-    } catch (error) {
-      debugPrint('Authentication error: $error');
+    } catch (error, stack) {
+      logError('Authentication error', error, stack);
       return false;
     } finally {
       _isAuthenticating = false;

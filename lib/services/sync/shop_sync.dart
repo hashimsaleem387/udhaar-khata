@@ -256,8 +256,8 @@ class ShopSync extends ChangeNotifier {
       try {
         _unsent = inShop ? await _store.unsentCount(user?.uid) : 0;
         notifyListeners();
-      } catch (error) {
-        debugPrint('Sync: could not count waiting changes: $error');
+      } catch (error, stack) {
+        logError('Sync: could not count waiting changes', error, stack);
       }
     });
   }
@@ -302,8 +302,8 @@ class ShopSync extends ChangeNotifier {
       }
       await _keepOldShopName();
       await _readKhataState();
-    } catch (error) {
-      debugPrint('Could not read the list of khatas: $error');
+    } catch (error, stack) {
+      logError('Could not read the list of khatas', error, stack);
     }
     _prepared = true;
     notifyListeners();
@@ -389,8 +389,8 @@ class ShopSync extends ChangeNotifier {
   Future<void> _tryFirebase() async {
     try {
       if (isSupported) await _startFirebase();
-    } catch (error) {
-      debugPrint('Firebase not available: $error');
+    } catch (error, stack) {
+      logError('Firebase not available', error, stack);
     }
   }
 
@@ -415,8 +415,8 @@ class ShopSync extends ChangeNotifier {
     try {
       await _fs.disableNetwork().timeout(const Duration(seconds: 3));
       await _fs.enableNetwork().timeout(const Duration(seconds: 3));
-    } catch (error) {
-      debugPrint('Could not reconnect: $error');
+    } catch (error, stack) {
+      logError('Could not reconnect', error, stack);
     }
   }
 
@@ -572,8 +572,8 @@ class ShopSync extends ChangeNotifier {
         // Hand over what is still waiting to the shop it belongs to.
         try {
           _push(await _store.drainOutbox(inShop: inShop));
-        } catch (error) {
-          debugPrint('Sync: could not send before switching: $error');
+        } catch (error, stack) {
+          logError('Sync: could not send before switching', error, stack);
         }
         _session++;
         _needsRecovery = false;
@@ -917,7 +917,7 @@ class ShopSync extends ChangeNotifier {
             _notice = 'The owner did not allow you to join.';
             unawaited(cancelJoin());
           }
-        }, onError: (Object error) => debugPrint('Join request: $error'));
+        }, onError: (Object error) => logError('Join request', error));
   }
 
   bool _finishing = false;
@@ -931,9 +931,9 @@ class ShopSync extends ChangeNotifier {
       await _enterJoinedShop(shop);
       await cancelJoin();
       _notice = 'You are now in ${shop.name}.';
-    } catch (error) {
+    } catch (error, stack) {
       // Tried again at the next start (the request is still approved).
-      debugPrint('Could not finish joining: $error');
+      logError('Could not finish joining', error, stack);
       _lastError = '$error';
     } finally {
       _finishing = false;
@@ -1146,7 +1146,7 @@ class ShopSync extends ChangeNotifier {
           .collection('members')
           .doc(user!.uid)
           .update({'name': trimmed})
-          .catchError((Object e) => debugPrint('Rename: $e')),
+          .catchError((Object e) => logError('Rename', e)),
     );
     final ShopMember? old = _members[user!.uid];
     _members[user!.uid] = ShopMember(
@@ -1277,8 +1277,8 @@ class ShopSync extends ChangeNotifier {
   Future<void> flushNow() => _locked(() async {
     try {
       await _store.drainOutbox(inShop: inShop, onPart: _push);
-    } catch (error) {
-      debugPrint('Sync: could not send changes: $error');
+    } catch (error, stack) {
+      logError('Sync: could not send changes', error, stack);
     }
   });
 
@@ -1287,8 +1287,8 @@ class ShopSync extends ChangeNotifier {
     if (!inShop) return;
     try {
       _push(await _store.unsentWrites(user!.uid));
-    } catch (error) {
-      debugPrint('Sync: could not resend: $error');
+    } catch (error, stack) {
+      logError('Sync: could not resend', error, stack);
     }
   });
 
@@ -1356,7 +1356,7 @@ class ShopSync extends ChangeNotifier {
       await _confirmed(write, session);
       return;
     }
-    debugPrint('Sync: ${write.collection}/${write.id} refused: $error');
+    logError('Sync: ${write.collection} refused', error);
     _failedThisRound = true;
     _lastError = '$error';
     _status = SyncStatus.error;
@@ -1569,7 +1569,7 @@ class ShopSync extends ChangeNotifier {
               ),
           ];
           notifyListeners();
-        }, onError: (Object e) => debugPrint('Join requests: $e'));
+        }, onError: (Object e) => logError('Join requests', e));
   }
 
   void _onListenError(Object error) {
@@ -1695,8 +1695,8 @@ class ShopSync extends ChangeNotifier {
         final Map<String, dynamic>? data = doc.data();
         if (data?['deleted'] == true) deleted.add(uid);
         if (data != null) found.add((uid, data));
-      } catch (error) {
-        debugPrint('Sync: customer $uid not available yet: $error');
+      } catch (error, stack) {
+        logError('Sync: customer not available yet', error, stack);
       }
     }
     if (found.isNotEmpty) await _store.applyBatch(customers: found);

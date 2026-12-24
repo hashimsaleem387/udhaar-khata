@@ -3,7 +3,8 @@ import 'package:sqflite/sqflite.dart';
 
 /// Writes a real error and where it happened to the log (adb logcat /
 /// flutter run), WITHOUT the customer's data: database errors can contain
-/// the values being saved (names, phone numbers), so those are cut out.
+/// the values being saved (names, phone numbers), and a failed call or
+/// WhatsApp the number and the message, so those are cut out.
 ///
 ///   logError('Add customer', error, stack);
 void logError(String where, Object error, [StackTrace? stack]) {
@@ -23,8 +24,15 @@ String describeError(Object error) {
   return '${error.runtimeType}: ${_withoutValues(error.toString())}';
 }
 
-/// Cuts "args [Ali, 0300...]" and quoted text out of a message.
+/// Cuts "args [Ali, 0300...]", quoted text, links (wa.me/..., tel:,
+/// sms:), emails and phone numbers out of a message.
 String _withoutValues(String text) => text
+    .replaceAll(
+      RegExp(r'\b(https?|whatsapp|intent|tel|sms|smsto):\S+'),
+      '(link)',
+    )
+    .replaceAll(RegExp(r'\S+@\S+\.\S+'), '(email)')
+    .replaceAll(RegExp(r'\+?\d(?:[\s-]?\d){8,}'), '(number)')
     .replaceAll(RegExp(r'args \[.*?\]', dotAll: true), 'args [...]')
     .replaceAll(RegExp(r"'[^']*'"), "'…'")
     .replaceAll(RegExp(r'"[^"]*"'), '"…"');

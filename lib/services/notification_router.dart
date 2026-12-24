@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../core/utils/safe_log.dart';
 import '../data/customer_repository.dart';
 import '../data/promise_repository.dart';
 import '../data/reminder_repository.dart';
@@ -73,8 +74,8 @@ class NotificationRouter {
         default:
           await _openCustomer(customer);
       }
-    } catch (error) {
-      debugPrint('Could not handle the notification: $error');
+    } catch (error, stack) {
+      logError('Could not handle the notification', error, stack);
     }
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/utils/safe_log.dart';
 import '../data/analytics_repository.dart';
 import '../models/analytics_input.dart';
 import '../models/scores.dart';
@@ -44,8 +45,8 @@ Future<Map<int, TrustScore>> loadTrustScores() async {
       for (final MapEntry<int, CustomerScores> e in all.entries)
         e.key: e.value.trust,
     };
-  } catch (error) {
-    debugPrint('Could not work out trust scores: $error');
+  } catch (error, stack) {
+    logError('Could not work out trust scores', error, stack);
     return {};
   }
 }
@@ -54,8 +55,8 @@ Future<Map<int, TrustScore>> loadTrustScores() async {
 Future<TrustScore?> loadTrustScoreOf(int customerId) async {
   try {
     return (await loadScoresOf(customerId))?.trust;
-  } catch (error) {
-    debugPrint('Could not work out the trust score: $error');
+  } catch (error, stack) {
+    logError('Could not work out the trust score', error, stack);
     return null;
   }
 }

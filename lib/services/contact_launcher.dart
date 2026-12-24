@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/utils/pakistani_phone.dart';
+import '../core/utils/safe_log.dart';
 
 /// Opens the phone's own apps to contact a customer:
 /// - Call: the dialer with the number filled in (you press Call).
@@ -39,8 +39,8 @@ class ContactLauncher {
     if (link == null) return false;
     try {
       return await launchUrl(link, mode: LaunchMode.externalApplication);
-    } catch (error) {
-      debugPrint('Could not open $link: $error');
+    } catch (error, stack) {
+      logError('Open a call or SMS', error, stack);
       return false;
     }
   }

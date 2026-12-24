@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 
+import '../core/utils/safe_log.dart';
 import '../data/auto_reminder_repository.dart';
 import '../data/customer_repository.dart';
 import '../data/promise_repository.dart';
@@ -32,8 +32,8 @@ void backgroundDispatcher() {
     try {
       await runDailyCheck();
       return true;
-    } catch (error) {
-      debugPrint('Daily check failed: $error');
+    } catch (error, stack) {
+      logError('Daily check failed', error, stack);
       return false; // WorkManager will try again later.
     }
   });
@@ -78,7 +78,7 @@ Future<void> registerDailyCheck() async {
       frequency: const Duration(days: 1),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
-  } catch (error) {
-    debugPrint('Could not register the daily check: $error');
+  } catch (error, stack) {
+    logError('Could not register the daily check', error, stack);
   }
 }

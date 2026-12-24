@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/utils/pakistani_phone.dart';
+import '../core/utils/safe_log.dart';
 
 /// Opens WhatsApp with a reminder message already typed in.
 ///
@@ -36,8 +36,8 @@ class WhatsAppService {
       // externalApplication = open in the WhatsApp app (or the browser
       // if WhatsApp isn't installed), not inside our own app.
       return await launchUrl(link, mode: LaunchMode.externalApplication);
-    } catch (error) {
-      debugPrint('Could not open WhatsApp: $error');
+    } catch (error, stack) {
+      logError('Could not open WhatsApp', error, stack);
       return false;
     }
   }

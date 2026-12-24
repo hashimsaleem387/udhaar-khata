@@ -3,6 +3,7 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import '../core/utils/safe_log.dart';
 import 'khata_registry.dart';
 import 'schema.dart';
 
@@ -218,10 +219,10 @@ class AppDatabase {
         bytes,
       );
       debugPrint('Database v$oldVersion backed up before upgrading.');
-    } catch (error) {
+    } catch (error, stack) {
       // A failed backup must not stop the app from opening. The upgrade
       // itself is still all-or-nothing, so no data can be half-changed.
-      debugPrint('Could not back up the database: $error');
+      logError('Could not back up the database', error, stack);
     }
   }
 }
