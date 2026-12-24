@@ -6,7 +6,7 @@ a name and email, and one real Google sign-in. Nothing has been deployed and
 nothing paid was switched on.
 
 Branch `phase-1-accounts-shops`. Firebase project `udhaar-khata-22658` (free
-plan). Status 23 Dec 2026: 813 Flutter tests and 51 rules tests pass; the
+plan). Status 24 Dec 2026: 840 Flutter tests and 51 rules tests pass; the
 analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.dart`).
 
 ## Ready for the real shop: weak spots (audit of 24 Dec 2026)
@@ -35,6 +35,10 @@ analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.da
 12. [x] Google sign-in refused because of the app's signing key counts as
     "cancelled": nothing happens on the screen.
 13. [x] Choosing a photo or other non-text file as a backup gives no clear reason.
+
+Signed bundle built 24 Dec 2026 from a529db9: version 1.0.0 (1), signed with the
+upload key. **Still not tested on the phone:** the release build, the TEST shop
+(15 customers), and the new tests in `integration_test/`.
 
 Blocked, needs Hashim's OK: the live Firestore rules are old, so "Create shop"
 fails with `permission-denied` (seen 4 times on the phone, 24 Dec 13:35-13:42);
