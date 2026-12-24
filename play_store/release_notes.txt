@@ -1,0 +1,7 @@
+<en-US>
+First test version of Udhaar Khata.
+• Write down udhaar and payments, also without internet
+• Your khata syncs by itself when the internet is back
+• Safer saving: a double tap never saves twice, and problems are shown with Retry
+Please tell us about anything that looks wrong.
+</en-US>
