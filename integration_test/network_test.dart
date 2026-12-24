@@ -108,6 +108,7 @@ void main() {
   testWidgets(
     'shops on bad internet, and deleting the account',
     (tester) async {
+      final ErrorWidgetBuilder errorPart = ErrorWidget.builder;
       expect(AppConfig.firebaseEmulator, '127.0.0.1');
       expect(
         await File('/proc/self/cmdline').readAsString(),
@@ -236,6 +237,7 @@ void main() {
       expect(sync.shops, isEmpty);
       await sync.signOut();
       await AppDatabase.instance.close();
+      ErrorWidget.builder = errorPart; // the app set its own
       debugPrint('ALL STEPS DONE');
     },
     timeout: const Timeout(Duration(minutes: 6)),

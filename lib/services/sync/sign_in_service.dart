@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../../core/utils/safe_log.dart';
 
 /// The ways to sign in: Google, and an SMS code (only used when
 /// `AppConfig.phoneLogin` is on).
@@ -29,7 +30,7 @@ class SignInService {
     try {
       account = await (await _google()).authenticate();
     } on GoogleSignInException catch (error) {
-      if (error.code == GoogleSignInExceptionCode.canceled) return false;
+      if (isGoogleCancelled(error)) return false;
       rethrow;
     }
     await FirebaseAuth.instance
@@ -64,6 +65,15 @@ class SignInService {
     'cancelled-popup-request',
     'user-cancelled',
   }.contains(code);
+
+  /// Did the person close Google's window? Google also says "canceled"
+  /// when it refuses the app itself ("[16] Account reauth failed": the
+  /// app's signing key is not registered). That must be shown, or the
+  /// button would seem to do nothing.
+  @visibleForTesting
+  static bool isGoogleCancelled(GoogleSignInException error) =>
+      error.code == GoogleSignInExceptionCode.canceled &&
+      !(error.description ?? '').toLowerCase().contains('reauth');
 
   /// Sends an SMS code to a number like "+923001234567". Returns the id
   /// needed by [confirmCode], or null if the phone read the SMS by itself
@@ -119,7 +129,7 @@ class SignInService {
     try {
       account = await (await _google()).authenticate();
     } on GoogleSignInException catch (error) {
-      if (error.code == GoogleSignInExceptionCode.canceled) return false;
+      if (isGoogleCancelled(error)) return false;
       rethrow;
     }
     await user
@@ -135,8 +145,9 @@ class SignInService {
   Future<void> signOut() async {
     try {
       if (!kIsWeb) await (await _google()).signOut();
-    } catch (_) {
+    } catch (error, stack) {
       // Not signed in with Google, or no Google on this phone.
+      logError('Google sign-out', error, stack);
     }
     await FirebaseAuth.instance.signOut();
   }

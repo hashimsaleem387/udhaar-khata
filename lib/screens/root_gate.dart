@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
+import '../core/utils/save_problem.dart';
+import '../services/settings_controller.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/sync_job.dart';
 import 'app_shell.dart';
@@ -10,6 +12,7 @@ import 'first_customer_guide.dart';
 import 'move_khata_screen.dart';
 import 'my_shops_screen.dart';
 import 'sign_in_screen.dart';
+import '../widgets/empty_state.dart';
 
 /// Decides what the app shows first:
 ///   * a shop is open → its khata (first the question about the phone's
@@ -61,6 +64,26 @@ class _RootGateState extends State<RootGate> with SyncJob {
   Widget build(BuildContext context) {
     if (!_sync.isPrepared) return const _Waiting('Udhaar Khata');
     if (_sync.isSwitching) return const _Waiting('Opening the khata…');
+    if (_sync.openProblem != null || SettingsController.instance.loadFailed) {
+      return Scaffold(
+        body: SafeArea(
+          child: withSpinner(
+            EmptyState(
+              icon: Icons.error_outline,
+              title: 'Your khata could not be opened',
+              message: saveProblem(
+                _sync.openProblem ?? 'settings',
+                'Nothing was deleted. Tap Retry. If it stays like this, '
+                'restart the phone. Do not uninstall the app.',
+              ),
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              onAction: busy ? null : () => run(_sync.reopen),
+            ),
+          ),
+        ),
+      );
+    }
 
     // A new key for each khata: its screens start fresh.
     final Widget khata = AppShell(key: ValueKey('khata-${_sync.session}'));

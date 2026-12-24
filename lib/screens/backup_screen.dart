@@ -101,7 +101,7 @@ class _BackupScreenState extends State<BackupScreen> {
         dialogTitle: 'Choose a backup file',
       );
       if (file == null) return; // cancelled
-      final String text = utf8.decode(await file.readAsBytes());
+      final String text = backupText(await file.readAsBytes());
       final BackupSummary backup = decodeBackup(
         text,
         currentSchemaVersion: schemaVersion,

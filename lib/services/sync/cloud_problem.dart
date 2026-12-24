@@ -57,6 +57,7 @@ String cloudErrorText(Object error, {required bool online}) {
   }
   if (text.contains('unauthorized-domain') ||
       text.contains('operation-not-allowed') ||
+      text.contains('reauth') ||
       text.contains('clientConfigurationError') ||
       text.contains('providerConfigurationError')) {
     return 'Google sign-in is not set up for this version of the app yet.';

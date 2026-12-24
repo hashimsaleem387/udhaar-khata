@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/config/app_config.dart';
 import '../../core/net/internet_check.dart';
 import '../../core/utils/safe_log.dart';
+import '../../core/utils/save_problem.dart';
 import '../../data/app_database.dart';
 import '../../data/data_changes.dart';
 import '../../data/khata_merge.dart';
@@ -137,6 +138,12 @@ class ShopSync extends ChangeNotifier {
   /// True once [prepare] / [start] have run.
   bool _prepared = false;
   bool get isPrepared => _prepared;
+
+  /// The khata on this phone could not be opened (e.g. storage full). The
+  /// app then says so: it must not look as if there was no khata.
+  Object? _openProblem;
+  Object? get openProblem => _openProblem;
+
   bool _started = false;
   bool get isStarted => _started;
 
@@ -274,6 +281,8 @@ class ShopSync extends ChangeNotifier {
   Future<void> _queue = Future.value();
   Future<T> _locked<T>(Future<T> Function() job) {
     final Future<T> result = _queue.then((_) => job());
+    // The caller gets (and reports) the error; the next job in the queue
+    // must simply not be stopped by it.
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
@@ -302,11 +311,37 @@ class ShopSync extends ChangeNotifier {
       }
       await _keepOldShopName();
       await _readKhataState();
+      _openProblem = null;
     } catch (error, stack) {
+      _openProblem = error;
       logError('Could not read the list of khatas', error, stack);
     }
     _prepared = true;
     notifyListeners();
+  }
+
+  /// "Retry" after the khata could not be opened.
+  Future<void> reopen() async {
+    await prepare();
+    await SettingsController.instance.load();
+    if (_openProblem == null) {
+      if (_ready) {
+        await _resumeAccount();
+      } else {
+        await _tryFirebase();
+      }
+      DataChanges.instance.notify();
+    }
+    notifyListeners();
+    final Object? problem = _openProblem;
+    if (problem != null) {
+      throw ShopSyncException(
+        saveProblem(
+          problem,
+          'It still could not be opened. Nothing was deleted.',
+        ),
+      );
+    }
   }
 
   /// An earlier version kept a shop in the phone's one file. That file
@@ -515,7 +550,11 @@ class ShopSync extends ChangeNotifier {
       webPersistentTabManager: const WebPersistentMultipleTabManager(),
     );
     _ready = true;
+    await _resumeAccount();
+  }
 
+  /// Carries on as the person who is signed in, with their open shop.
+  Future<void> _resumeAccount() async {
     final String? uid = user?.uid;
     // A shop is only ever open for the account it belongs to.
     if (_shop != null && (await _registry.active())?.uid != uid) {
@@ -1367,7 +1406,8 @@ class ShopSync extends ChangeNotifier {
   Future<bool> _isInCloud(DocumentReference<Map<String, dynamic>> ref) async {
     try {
       return (await ref.get(const GetOptions(source: Source.server))).exists;
-    } catch (_) {
+    } catch (error, stack) {
+      logError('Sync: is it in the cloud?', error, stack);
       return false;
     }
   }
@@ -1730,7 +1770,8 @@ class ShopSync extends ChangeNotifier {
             item,
           ),
       };
-    } catch (_) {
+    } catch (error, stack) {
+      logError('Read the saved members', error, stack);
       return {};
     }
   }
@@ -1741,7 +1782,8 @@ class ShopSync extends ChangeNotifier {
       return (jsonDecode(json) as Map<String, dynamic>).map(
         (uid, name) => MapEntry(uid, '$name'),
       );
-    } catch (_) {
+    } catch (error, stack) {
+      logError('Read the saved names', error, stack);
       return {};
     }
   }

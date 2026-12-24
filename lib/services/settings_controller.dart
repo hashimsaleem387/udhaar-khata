@@ -24,12 +24,19 @@ class SettingsController extends ChangeNotifier {
   /// The current settings (the defaults until `load` has run).
   AppSettings get settings => _settings;
 
+  /// True when the saved settings could not be read. The defaults are in
+  /// use then, and must never be saved over the real ones.
+  bool _loadFailed = false;
+  bool get loadFailed => _loadFailed;
+
   /// Reads the saved settings. Called once when the app starts.
   /// If the database can't be read, the defaults stay in use.
   Future<void> load() async {
     try {
       _settings = await _repository.load();
+      _loadFailed = false;
     } catch (error, stack) {
+      _loadFailed = true;
       logError('Could not load settings', error, stack);
     }
     notifyListeners();
@@ -37,6 +44,12 @@ class SettingsController extends ChangeNotifier {
 
   /// Saves new settings and tells every listener.
   Future<void> update(AppSettings settings) async {
+    if (_loadFailed) {
+      // [settings] was made from the defaults. Show the real ones now
+      // (if they can be read), and let the person choose again.
+      await load();
+      throw StateError('The saved settings were not loaded yet');
+    }
     await _repository.save(settings);
     _settings = settings;
     notifyListeners();

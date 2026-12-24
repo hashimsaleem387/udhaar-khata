@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/crash_guard.dart';
 import 'core/utils/safe_log.dart';
 import 'models/app_settings.dart';
 import 'screens/root_gate.dart';
@@ -28,6 +29,7 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   // Needed before using plugins (the database) before `runApp`.
   WidgetsFlutterBinding.ensureInitialized();
+  installCrashGuard(navigatorKey);
   // The Inter font is inside the app (assets/fonts): never download it.
   GoogleFonts.config.allowRuntimeFetching = false;
   LicenseRegistry.addLicense(() async* {

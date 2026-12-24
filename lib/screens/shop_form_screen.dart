@@ -12,6 +12,7 @@ import '../models/shop_info.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/shop_logo.dart';
 import '../widgets/sync_job.dart';
+import '../core/utils/safe_log.dart';
 
 /// Makes a new shop, or changes the details of [shop] (owner only).
 class ShopFormScreen extends StatefulWidget {
@@ -67,7 +68,8 @@ class _ShopFormScreenState extends State<ShopFormScreen>
     final String logo;
     try {
       logo = await smallLogo(await file.readAsBytes());
-    } catch (_) {
+    } catch (error, stack) {
+      logError('Shop logo', error, stack);
       throw const ShopSyncException(
         'This picture can\'t be used. Please choose another one.',
       );

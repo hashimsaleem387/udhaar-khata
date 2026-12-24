@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 
 /// True if the phone can reach the server the khata syncs with.
 Future<bool> hasInternet() async {
@@ -10,7 +11,9 @@ Future<bool> hasInternet() async {
     );
     socket.destroy();
     return true;
-  } catch (_) {
+  } catch (error) {
+    // Failing IS the answer: there is no internet.
+    debugPrint('Internet check: ${error.runtimeType}');
     return false;
   }
 }

@@ -26,15 +26,15 @@ analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.da
 6. [x] A list that could not be read looks EMPTY: reminder history ("No reminders
    yet"), templates, bulk reminders, due settings, customer picker, analytics.
 7. [x] No Retry on Home, Customers, a khata and Due today after a failed load.
-8. [ ] No global handler for unexpected errors; a broken screen part shows red/grey.
-9. [ ] Khata file cannot be opened at start: the app shows the sign-in page as if
+8. [x] No global handler for unexpected errors; a broken screen part shows red/grey.
+9. [x] Khata file cannot be opened at start: the app shows the sign-in page as if
    there was no khata. Settings that failed to load can be overwritten by defaults.
 10. [x] Full storage only says "Could not save"; it must say the phone is full.
-11. [ ] Empty `catch` blocks: reopening the database, reading a kept backup, logo,
+11. [x] Empty `catch` blocks: reopening the database, reading a kept backup, logo,
     old item lists, sign out, saved member names, "is it in the cloud?".
-12. [ ] Google sign-in refused because of the app's signing key counts as
+12. [x] Google sign-in refused because of the app's signing key counts as
     "cancelled": nothing happens on the screen.
-13. [ ] Choosing a photo or other non-text file as a backup gives no clear reason.
+13. [x] Choosing a photo or other non-text file as a backup gives no clear reason.
 
 Blocked, needs Hashim's OK: the live Firestore rules are old, so "Create shop"
 fails with `permission-denied` (seen 4 times on the phone, 24 Dec 13:35-13:42);

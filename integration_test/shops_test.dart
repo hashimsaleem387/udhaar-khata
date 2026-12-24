@@ -148,6 +148,7 @@ void main() {
   testWidgets(
     'accounts, shops, moving, restoring, staff',
     (tester) async {
+      final ErrorWidgetBuilder errorPart = ErrorWidget.builder;
       // Never against the real project.
       expect(
         AppConfig.firebaseEmulator,
@@ -402,6 +403,7 @@ void main() {
       await sync.restoreShop(sync.deletedShops.single);
       await waitFor(tester, 'shop is back', () => sync.shopId == one.id);
       expect((await openKhata()).customers, 26);
+      ErrorWidget.builder = errorPart; // the app set its own
       debugPrint('ALL STEPS DONE');
     },
     timeout: const Timeout(Duration(minutes: 8)),

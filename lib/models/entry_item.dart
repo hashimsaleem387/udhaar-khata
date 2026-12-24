@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/utils/safe_log.dart';
 
 /// One line of an itemized udhaar: what you typed ("Ghee 2kg") and its
 /// price. The quantity is part of the text on purpose: some things are
@@ -32,7 +33,8 @@ class EntryItem {
         for (final Object? item in jsonDecode(json) as List)
           EntryItem.fromJson(item as Map<String, dynamic>),
       ];
-    } catch (_) {
+    } catch (error, stack) {
+      logError('Read the items of an entry', error, stack);
       return const [];
     }
   }

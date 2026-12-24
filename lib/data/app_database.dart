@@ -68,7 +68,9 @@ class AppDatabase {
     // Let sqflite forget the dead connection, so it really opens anew.
     try {
       await db.close();
-    } catch (_) {}
+    } catch (error, stack) {
+      logError('Closing the dead database connection', error, stack);
+    }
     if (identical(_opening, opening)) _opening = null;
     return _openOnce();
   }
@@ -165,8 +167,11 @@ class AppDatabase {
   /// Reads a file saved by [writeFileNextToDatabase] (null if missing).
   Future<Uint8List?> readFileNextToDatabase(String name) async {
     try {
-      return await _databaseFactory.readDatabaseBytes(await _siblingPath(name));
-    } catch (_) {
+      final String path = await _siblingPath(name);
+      if (!await _databaseFactory.databaseExists(path)) return null;
+      return await _databaseFactory.readDatabaseBytes(path);
+    } catch (error, stack) {
+      logError('Read a kept file', error, stack);
       return null;
     }
   }

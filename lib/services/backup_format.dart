@@ -76,6 +76,18 @@ String encodeBackup({
   });
 }
 
+/// The text in a chosen file. A photo, PDF or other file that is no text
+/// gets a clear reason.
+String backupText(List<int> bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    throw const BackupException(
+      'This is not a backup file. Choose the file that ends in ".json".',
+    );
+  }
+}
+
 /// Reads and checks a backup file. Throws a BackupException with a plain
 /// reason if anything is wrong; nothing is changed by this.
 ///
