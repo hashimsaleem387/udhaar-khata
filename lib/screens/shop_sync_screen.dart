@@ -131,7 +131,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen>
         ],
       ),
     );
-    if (name != null) await _sync.rename(name);
+    if (name != null) await run(() => _sync.rename(name));
   }
 
   Future<void> _signOut() async {
@@ -397,7 +397,7 @@ class _ShopSyncScreenState extends State<ShopSyncScreen>
       const SizedBox(height: AppSpacing.lg),
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
-        onPressed: busy ? null : _sync.flushNow,
+        onPressed: busy ? null : () => run(_sync.syncNow),
         icon: const Icon(Icons.sync),
         label: const Text('Sync now'),
       ),

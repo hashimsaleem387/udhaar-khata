@@ -14,7 +14,7 @@ analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.da
 
 1. [x] Two quick taps on Save (udhaar form, Quick add) can save the entry TWICE:
    the button is only blocked after the credit warning was looked up.
-2. [ ] After a sync error the app stops listening to that shop until a restart or
+2. [x] (server test in network_test still to run on the phone) After a sync error the app stops listening to that shop until a restart or
    "Retry"; changes the cloud refused are only sent again at the next start.
 3. [ ] Silent failures, no message: archive, restore, delete entry, Undo (entry,
    bad debt), cancel promise, delete template, cancel / skip / send / resume a

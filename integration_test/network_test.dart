@@ -195,6 +195,26 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await waitFor(tester, 'really uploaded', () => sync.waitingCount == 0);
       expect(await inCloud('shops/$shopId/customers'), hasLength(3));
+
+      // ---- The cloud refuses a change, and later allows it ----
+      await internet('refuse');
+      await CustomerRepository.instance.insertCustomer(
+        Customer(name: 'Refused first', createdAt: DateTime.now()),
+      );
+      await waitFor(
+        tester,
+        'refused change is shown as a problem',
+        () => sync.status == SyncStatus.error,
+      );
+      expect(await inCloud('shops/$shopId/customers'), hasLength(3));
+      await internet('allow');
+      await waitFor(
+        tester,
+        'sent again by itself',
+        () => sync.status == SyncStatus.synced && sync.waitingCount == 0,
+        seconds: 90,
+      );
+      expect(await inCloud('shops/$shopId/customers'), hasLength(4));
       final String? file = await KhataRegistry.instance.fileOf(shopId, uid);
       expect(file, isNotNull);
 

@@ -24,6 +24,7 @@ import '../reminder_scheduler.dart';
 import '../settings_controller.dart';
 import 'cloud_problem.dart';
 import 'sign_in_service.dart';
+import 'sync_retry.dart';
 
 /// A person in the shop: the owner or a staff member.
 class ShopMember {
@@ -423,9 +424,46 @@ class ShopSync extends ChangeNotifier {
   Future<void> retrySync() async {
     _requireReady();
     _cloudFailed = true;
+    _needsRecovery = false;
     await _wakeCloud();
     await _startListening();
+    if (_waiting == 0) await _resendUnconfirmed();
     notifyListeners();
+  }
+
+  /// "Sync now": sends what is waiting, also what was refused before.
+  /// After a problem it connects again first.
+  Future<void> syncNow() async {
+    await flushNow();
+    if (_needsRecovery || _status == SyncStatus.error) return retrySync();
+    if (_waiting == 0) await _resendUnconfirmed();
+  }
+
+  /// After a problem, sync tries again by itself: Firestore ends a
+  /// listener for good when it reports an error, and never sends a
+  /// refused change a second time.
+  late final SyncRetry _retry = SyncRetry(_recover);
+
+  /// True from a problem until the next try. Kept apart from [status]:
+  /// an upload that works must not hide a listener that has stopped.
+  bool _needsRecovery = false;
+
+  void _planRecovery() {
+    _needsRecovery = true;
+    _retry.failed();
+  }
+
+  Future<void> _recover() async {
+    if (!inShop || _switching || !_needsRecovery) return;
+    debugPrint('Sync: trying again after a problem');
+    _needsRecovery = false;
+    try {
+      await _startListening();
+      if (_waiting == 0) await _resendUnconfirmed();
+    } catch (error, stack) {
+      logError('Sync retry', error, stack);
+      _planRecovery();
+    }
   }
 
   /// Runs an online step: connects first if the last one failed, and
@@ -490,7 +528,11 @@ class ShopSync extends ChangeNotifier {
     // still waiting.
     _lifecycle ??= AppLifecycleListener(
       onResume: () {
-        if (inShop && _waiting == 0) unawaited(_resendUnconfirmed());
+        if (_needsRecovery) {
+          unawaited(_recover());
+        } else if (inShop && _waiting == 0) {
+          unawaited(_resendUnconfirmed());
+        }
       },
     );
     if (inShop) {
@@ -534,6 +576,8 @@ class ShopSync extends ChangeNotifier {
           debugPrint('Sync: could not send before switching: $error');
         }
         _session++;
+        _needsRecovery = false;
+        _retry.worked(); // the plan was for the khata that closes now
         await _stopListening();
         _waiting = 0;
         _unsent = 0;
@@ -1316,6 +1360,7 @@ class ShopSync extends ChangeNotifier {
     _failedThisRound = true;
     _lastError = '$error';
     _status = SyncStatus.error;
+    _planRecovery();
     await _oneLessWaiting();
   }
 
@@ -1345,6 +1390,7 @@ class ShopSync extends ChangeNotifier {
       if (!_failedThisRound && newest != null) {
         await _store.confirmUpTo(newest);
       }
+      if (!_failedThisRound && !_needsRecovery) _retry.worked();
       _newestConfirmed = null;
       _failedThisRound = false;
       if (_status == SyncStatus.pending) _status = SyncStatus.synced;
@@ -1357,8 +1403,9 @@ class ShopSync extends ChangeNotifier {
   // -------------------------------------------------------- receiving
 
   Future<void> _startListening() async {
+    final int run = ++_listenRun;
     await _stopListening();
-    if (!inShop) return;
+    if (!inShop || run != _listenRun) return;
     final int session = _session;
     _status = _waiting > 0 ? SyncStatus.pending : SyncStatus.synced;
 
@@ -1416,8 +1463,12 @@ class ShopSync extends ChangeNotifier {
       }, onError: _onListenError),
     );
     _listenForRequestsIfOwner();
-    unawaited(_listenToKhata(session));
+    unawaited(_listenToKhata(session, run));
   }
+
+  /// Goes up each time listening starts again, so an earlier start that
+  /// is still busy stops instead of listening twice.
+  int _listenRun = 0;
 
   /// Saved in the lock, so it can only land in this shop's own file.
   Future<void> _saveMembers(int session) => _locked(() async {
@@ -1432,7 +1483,7 @@ class ShopSync extends ChangeNotifier {
   /// Listens for customers, promises and entries. The first time on this
   /// phone they are fetched one after the other (an entry needs its
   /// customer), and the khata opens when all have arrived.
-  Future<void> _listenToKhata(int session) async {
+  Future<void> _listenToKhata(int session, int run) async {
     try {
       for (final String collection in [
         CloudCollections.customers,
@@ -1441,7 +1492,7 @@ class ShopSync extends ChangeNotifier {
       ]) {
         final int cursor =
             int.tryParse(await _store.meta('cursor.$collection') ?? '') ?? 0;
-        if (session != _session) return;
+        if (session != _session || run != _listenRun) return;
         final bool firstTime = !_loaded;
         final Completer<void> arrived = Completer();
         _subscriptions.add(
@@ -1459,11 +1510,12 @@ class ShopSync extends ChangeNotifier {
                 final bool saved = await _onSnapshot(collection, snap, session);
                 if (saved && !snap.metadata.isFromCache) {
                   if (!arrived.isCompleted) arrived.complete();
+                  if (_waiting == 0 && !_needsRecovery) _retry.worked();
                 }
               }, onError: _onListenError),
         );
         if (firstTime) await arrived.future;
-        if (session != _session) return;
+        if (session != _session || run != _listenRun) return;
       }
       if (!_loaded) {
         await _locked(() async {
@@ -1521,9 +1573,10 @@ class ShopSync extends ChangeNotifier {
   }
 
   void _onListenError(Object error) {
-    debugPrint('Sync listen error: $error');
+    logError('Sync listener', error);
     _lastError = '$error';
     _status = SyncStatus.error;
+    _planRecovery();
     notifyListeners();
   }
 
@@ -1598,8 +1651,14 @@ class ShopSync extends ChangeNotifier {
         if (_status != SyncStatus.pending) _status = SyncStatus.synced;
         notifyListeners();
         return true;
-      } catch (error) {
-        debugPrint('Sync: could not save changes from the cloud: $error');
+      } catch (error, stack) {
+        // Not lost: the place we got to is not moved, so listening again
+        // brings the same changes once more.
+        logError('Sync: save changes from the cloud', error, stack);
+        _lastError = '$error';
+        _status = SyncStatus.error;
+        _planRecovery();
+        notifyListeners();
         return false;
       }
     });
