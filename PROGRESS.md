@@ -9,6 +9,38 @@ Branch `phase-1-accounts-shops`. Firebase project `udhaar-khata-22658` (free
 plan). Status 23 Dec 2026: 813 Flutter tests and 51 rules tests pass; the
 analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.dart`).
 
+## Ready for the real shop: weak spots (audit of 24 Dec 2026)
+`[ ]` not done, `[x]` fixed with a test and committed.
+
+1. [ ] Two quick taps on Save (udhaar form, Quick add) can save the entry TWICE:
+   the button is only blocked after the credit warning was looked up.
+2. [ ] After a sync error the app stops listening to that shop until a restart or
+   "Retry"; changes the cloud refused are only sent again at the next start.
+3. [ ] Silent failures, no message: archive, restore, delete entry, Undo (entry,
+   bad debt), cancel promise, delete template, cancel / skip / send / resume a
+   reminder, send queue, all switches in Settings, privacy policy link.
+4. [ ] Personal data in the log: a failed call, SMS or WhatsApp writes the phone
+   number and message; some sync and database errors are logged unfiltered.
+5. [ ] Promise form and udhaar form: if asking for the notification permission
+   fails, Save stays grey for ever (promise) or nothing is saved (udhaar).
+6. [ ] A list that could not be read looks EMPTY: reminder history ("No reminders
+   yet"), templates, bulk reminders, due settings, customer picker, analytics.
+7. [ ] No Retry on Home, Customers, a khata and Due today after a failed load.
+8. [ ] No global handler for unexpected errors; a broken screen part shows red/grey.
+9. [ ] Khata file cannot be opened at start: the app shows the sign-in page as if
+   there was no khata. Settings that failed to load can be overwritten by defaults.
+10. [ ] Full storage only says "Could not save"; it must say the phone is full.
+11. [ ] Empty `catch` blocks: reopening the database, reading a kept backup, logo,
+    old item lists, sign out, saved member names, "is it in the cloud?".
+12. [ ] Google sign-in refused because of the app's signing key counts as
+    "cancelled": nothing happens on the screen.
+13. [ ] Choosing a photo or other non-text file as a backup gives no clear reason.
+
+Blocked, needs Hashim's OK: the live Firestore rules are old, so "Create shop"
+fails with `permission-denied` (seen 4 times on the phone, 24 Dec 13:35-13:42);
+the release key is not registered in Firebase, so Google sign-in fails in a
+release build.
+
 ## Why it said "No internet"
 1. The phone gets an IPv6 address (from Wi-Fi calling) that leads nowhere.
    Firestore tried 8 such addresses one by one and gave up after 10 s, before
