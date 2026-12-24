@@ -242,16 +242,38 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         : rupeesToPaisa(int.parse(_amountController.text.trim()));
     final String note = _noteController.text.trim();
 
+    // Block the button NOW, before anything is waited for: otherwise a
+    // fast double tap saves the entry twice.
+    setState(() => _saving = true);
+    bool saved = false;
+    try {
+      saved = await _askAndSave(amountPaisa, items, note);
+    } catch (error, stack) {
+      logError('Could not save entry', error, stack);
+      if (mounted) _showMessage('Could not save. Please try again.');
+    } finally {
+      // Not saved (cancelled, or a problem): everything typed is still
+      // here, and Save works again.
+      if (!saved && mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// The questions, then saving. False = the person cancelled.
+  Future<bool> _askAndSave(
+    int amountPaisa,
+    List<EntryItem> items,
+    String note,
+  ) async {
     // New udhaar for a risky customer: warn first (never block).
     if (_canPromise &&
         !await confirmCreditWarning(context, widget.customer, amountPaisa)) {
-      return;
+      return false;
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     // A promise with reminders: make sure notifications can show.
     if (_canPromise && _promise.wantsReminders) {
       await ensureReminderPermissions(context);
-      if (!mounted) return;
+      if (!mounted) return false;
     }
 
     // Editing: ask why first. Cancel = don't save.
@@ -264,116 +286,109 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
         confirmText: 'Save',
         required: true,
       );
-      if (reason == null) return;
+      if (reason == null) return false;
     }
 
-    setState(() => _saving = true);
-    try {
-      final LedgerEntry? old = widget.entry;
-      // The new entry (with its id), for Undo. Stays null when editing.
-      LedgerEntry? added;
-      if (old == null) {
-        final LedgerEntry entry = LedgerEntry(
-          customerId: widget.customer.id!,
-          type: widget.type,
-          amountPaisa: amountPaisa,
-          createdAt: _createdAt,
-          // An empty note is saved as "no note" (null).
-          note: note.isEmpty ? null : note,
-          items: items,
-        );
-        final int id = await LedgerRepository.instance.addEntry(
-          entry,
-          // The promise is for the amount given now.
-          promise: _canPromise && _promise.hasPromise
-              ? _promise.toPromise(
-                  customerId: widget.customer.id!,
-                  amountPaisa: amountPaisa,
-                  now: DateTime.now(),
-                )
-              : null,
-        );
-        added = entry.withId(id);
-      } else {
-        final bool dayChanged = dateOnly(old.createdAt) != _date;
-        await LedgerRepository.instance.editEntry(
-          old.copyWith(
-            // Same rupees as before? Keep the exact old amount.
-            amountPaisa:
-                old.amountPaisa ~/ paisaPerRupee == amountPaisa ~/ paisaPerRupee
-                ? old.amountPaisa
-                : amountPaisa,
-            createdAt: _createdAt,
-            note: () => note.isEmpty ? null : note,
-            // Switched to Total = the old item list is dropped.
-            items: items,
-            // A new day = work out the due date again.
-            dueDate: dayChanged ? () => null : null,
-          ),
-          reason: reason!,
-        );
-      }
-      // A small buzz: saved.
-      HapticFeedback.mediumImpact();
-      if (old == null) {
-        await sendReceiptIfWanted(
-          widget.customer,
-          widget.type,
-          amountPaisa,
-          items: items,
-        );
-      }
-      if (!mounted) return;
-      // A big tick, in the entry's colour.
-      showSavedCheck(context, color: _color);
-      // Undo for a new entry. (Not when a promise was made with it:
-      // undo would leave the promise behind.)
-      final LedgerEntry? undoable = _canPromise && _promise.hasPromise
-          ? null
-          : added;
-      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            _isEditing
-                ? 'Entry updated'
-                : '${widget.type.label}'
-                      '${PrivacyController.instance.moneyIfShown(amountPaisa, ": ")} saved',
-          ),
-          // Closes by itself after a few seconds (with Undo it would
-          // otherwise stay until tapped).
-          persist: false,
-          action: undoable == null
-              ? null
-              : SnackBarAction(
-                  label: 'Undo',
-                  onPressed: () async {
-                    try {
-                      await LedgerRepository.instance.deleteEntry(
-                        undoable,
-                        reason: 'Undo after saving',
-                      );
-                    } catch (error, stack) {
-                      logError('Could not undo', error, stack);
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Could not undo. Delete it in the khata.',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                ),
-        ),
+    final LedgerEntry? old = widget.entry;
+    // The new entry (with its id), for Undo. Stays null when editing.
+    LedgerEntry? added;
+    if (old == null) {
+      final LedgerEntry entry = LedgerEntry(
+        customerId: widget.customer.id!,
+        type: widget.type,
+        amountPaisa: amountPaisa,
+        createdAt: _createdAt,
+        // An empty note is saved as "no note" (null).
+        note: note.isEmpty ? null : note,
+        items: items,
       );
-      Navigator.pop(context, true);
-    } catch (error, stack) {
-      logError('Could not save entry', error, stack);
-      if (!mounted) return;
-      setState(() => _saving = false);
-      _showMessage('Could not save. Please try again.');
+      final int id = await LedgerRepository.instance.addEntry(
+        entry,
+        // The promise is for the amount given now.
+        promise: _canPromise && _promise.hasPromise
+            ? _promise.toPromise(
+                customerId: widget.customer.id!,
+                amountPaisa: amountPaisa,
+                now: DateTime.now(),
+              )
+            : null,
+      );
+      added = entry.withId(id);
+    } else {
+      final bool dayChanged = dateOnly(old.createdAt) != _date;
+      await LedgerRepository.instance.editEntry(
+        old.copyWith(
+          // Same rupees as before? Keep the exact old amount.
+          amountPaisa:
+              old.amountPaisa ~/ paisaPerRupee == amountPaisa ~/ paisaPerRupee
+              ? old.amountPaisa
+              : amountPaisa,
+          createdAt: _createdAt,
+          note: () => note.isEmpty ? null : note,
+          // Switched to Total = the old item list is dropped.
+          items: items,
+          // A new day = work out the due date again.
+          dueDate: dayChanged ? () => null : null,
+        ),
+        reason: reason!,
+      );
     }
+    // A small buzz: saved.
+    HapticFeedback.mediumImpact();
+    if (old == null) {
+      await sendReceiptIfWanted(
+        widget.customer,
+        widget.type,
+        amountPaisa,
+        items: items,
+      );
+    }
+    if (!mounted) return true;
+    // A big tick, in the entry's colour.
+    showSavedCheck(context, color: _color);
+    // Undo for a new entry. (Not when a promise was made with it:
+    // undo would leave the promise behind.)
+    final LedgerEntry? undoable = _canPromise && _promise.hasPromise
+        ? null
+        : added;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          _isEditing
+              ? 'Entry updated'
+              : '${widget.type.label}'
+                    '${PrivacyController.instance.moneyIfShown(amountPaisa, ": ")} saved',
+        ),
+        // Closes by itself after a few seconds (with Undo it would
+        // otherwise stay until tapped).
+        persist: false,
+        action: undoable == null
+            ? null
+            : SnackBarAction(
+                label: 'Undo',
+                onPressed: () async {
+                  try {
+                    await LedgerRepository.instance.deleteEntry(
+                      undoable,
+                      reason: 'Undo after saving',
+                    );
+                  } catch (error, stack) {
+                    logError('Could not undo', error, stack);
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Could not undo. Delete it in the khata.',
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+      ),
+    );
+    Navigator.pop(context, true);
+    return true;
   }
 
   @override

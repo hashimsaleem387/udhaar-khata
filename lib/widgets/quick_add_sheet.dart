@@ -108,12 +108,15 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     final int rupees = amountRupees(_amount);
     if (rupees <= 0 || _saving) return;
     final int paisa = rupeesToPaisa(rupees);
-    if (type == EntryType.creditGiven &&
-        !await confirmCreditWarning(context, widget.customer, paisa)) {
-      return;
-    }
+    // Block both buttons NOW, before anything is waited for: otherwise a
+    // fast double tap saves the entry twice.
     setState(() => _saving = true);
     try {
+      if (type == EntryType.creditGiven &&
+          !await confirmCreditWarning(context, widget.customer, paisa)) {
+        if (mounted) setState(() => _saving = false);
+        return;
+      }
       final LedgerEntry entry = LedgerEntry(
         customerId: widget.customer.id!,
         type: type,

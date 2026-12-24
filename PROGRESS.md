@@ -12,7 +12,7 @@ analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.da
 ## Ready for the real shop: weak spots (audit of 24 Dec 2026)
 `[ ]` not done, `[x]` fixed with a test and committed.
 
-1. [ ] Two quick taps on Save (udhaar form, Quick add) can save the entry TWICE:
+1. [x] Two quick taps on Save (udhaar form, Quick add) can save the entry TWICE:
    the button is only blocked after the credit warning was looked up.
 2. [ ] After a sync error the app stops listening to that shop until a restart or
    "Retry"; changes the cloud refused are only sent again at the next start.
