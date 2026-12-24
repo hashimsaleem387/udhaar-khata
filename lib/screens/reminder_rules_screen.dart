@@ -8,6 +8,7 @@ import '../core/theme/app_text_styles.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import '../widgets/time_of_day_tile.dart';
+import '../core/utils/save_problem.dart';
 
 /// Due dates and the automatic reminder rules:
 /// - days to pay (shop default) and grace days
@@ -76,9 +77,9 @@ class _ReminderRulesScreenState extends State<ReminderRulesScreen> {
       logError('Could not save rules', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

@@ -17,6 +17,8 @@ import '../widgets/empty_state.dart';
 import '../widgets/reminder_tile.dart';
 import 'new_reminder_screen.dart';
 import 'send_queue_screen.dart';
+import '../widgets/try_or_tell.dart';
+import '../widgets/load_failed.dart';
 
 /// Proof of every reminder: when, how (WhatsApp/SMS), the exact message,
 /// and whether it was sent. For all customers (with the bulk runs, which
@@ -35,6 +37,7 @@ class _ReminderHistoryScreenState extends State<ReminderHistoryScreen> {
   List<ReminderItem> _items = [];
   List<ReminderBatch> _batches = [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -62,17 +65,27 @@ class _ReminderHistoryScreenState extends State<ReminderHistoryScreen> {
         _items = items;
         _batches = batches;
         _loading = false;
+        _failed = false;
       });
     } catch (error, stack) {
       logError('Could not load history', error, stack);
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
   Future<void> _resume(ReminderBatch batch) async {
-    final List<ReminderItem> open = await ReminderBatchRepository.instance
-        .openItems(batch.id!);
-    if (!mounted) return;
+    late final List<ReminderItem> open;
+    final bool ready = await tryOrTell(
+      ScaffoldMessenger.of(context),
+      () async =>
+          open = await ReminderBatchRepository.instance.openItems(batch.id!),
+      problem: 'Could not open this run. Please try again.',
+    );
+    if (!ready || !mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -95,7 +108,12 @@ class _ReminderHistoryScreenState extends State<ReminderHistoryScreen> {
       confirmText: 'Cancel reminder',
       isDanger: true,
     );
-    if (sure) await ReminderRepository.instance.cancelReminder(reminder);
+    if (!sure || !mounted) return;
+    await tryOrTell(
+      ScaffoldMessenger.of(context),
+      () => ReminderRepository.instance.cancelReminder(reminder),
+      problem: 'Could not cancel. The reminder is still planned.',
+    );
   }
 
   @override
@@ -120,6 +138,8 @@ class _ReminderHistoryScreenState extends State<ReminderHistoryScreen> {
             ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _failed
+          ? LoadFailed(title: 'Could not load the history', onRetry: _load)
           : _items.isEmpty && _batches.isEmpty
           ? const EmptyState(
               icon: Icons.history,

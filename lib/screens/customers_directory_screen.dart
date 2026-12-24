@@ -23,6 +23,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/search_field.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
+import '../widgets/load_failed.dart';
 
 /// The Customers tab: every customer, with
 /// - search by name or phone (waits 300 ms after the last key, so the
@@ -274,11 +275,7 @@ class _CustomersDirectoryScreenState extends State<CustomersDirectoryScreen>
   Widget _buildList() {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_loadFailed) {
-      return const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Could not load customers',
-        message: 'Close the app and open it again.',
-      );
+      return LoadFailed(title: 'Could not load customers', onRetry: _load);
     }
 
     final bool archivedView = _filter == CustomerFilter.archived;

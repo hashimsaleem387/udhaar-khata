@@ -16,20 +16,20 @@ analyzer has no errors or warnings (2 notes in the git-ignored `tool/_inspect.da
    the button is only blocked after the credit warning was looked up.
 2. [x] (server test in network_test still to run on the phone) After a sync error the app stops listening to that shop until a restart or
    "Retry"; changes the cloud refused are only sent again at the next start.
-3. [ ] Silent failures, no message: archive, restore, delete entry, Undo (entry,
+3. [x] Silent failures, no message: archive, restore, delete entry, Undo (entry,
    bad debt), cancel promise, delete template, cancel / skip / send / resume a
    reminder, send queue, all switches in Settings, privacy policy link.
 4. [x] Personal data in the log: a failed call, SMS or WhatsApp writes the phone
    number and message; some sync and database errors are logged unfiltered.
-5. [ ] Promise form and udhaar form: if asking for the notification permission
+5. [x] Promise form and udhaar form: if asking for the notification permission
    fails, Save stays grey for ever (promise) or nothing is saved (udhaar).
-6. [ ] A list that could not be read looks EMPTY: reminder history ("No reminders
+6. [x] A list that could not be read looks EMPTY: reminder history ("No reminders
    yet"), templates, bulk reminders, due settings, customer picker, analytics.
-7. [ ] No Retry on Home, Customers, a khata and Due today after a failed load.
+7. [x] No Retry on Home, Customers, a khata and Due today after a failed load.
 8. [ ] No global handler for unexpected errors; a broken screen part shows red/grey.
 9. [ ] Khata file cannot be opened at start: the app shows the sign-in page as if
    there was no khata. Settings that failed to load can be overwritten by defaults.
-10. [ ] Full storage only says "Could not save"; it must say the phone is full.
+10. [x] Full storage only says "Could not save"; it must say the phone is full.
 11. [ ] Empty `catch` blocks: reopening the database, reading a kept backup, logo,
     old item lists, sign out, saved member names, "is it in the cloud?".
 12. [ ] Google sign-in refused because of the app's signing key counts as

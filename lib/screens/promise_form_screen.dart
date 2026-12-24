@@ -14,6 +14,7 @@ import '../models/promise_draft.dart';
 import '../services/promise_times.dart';
 import '../widgets/promise_picker.dart';
 import '../widgets/reminder_permissions.dart';
+import '../core/utils/save_problem.dart';
 
 /// Records a promise from the customer screen ("Kal tak de dunga"), or
 /// moves an existing one to a new time (`existing`).
@@ -104,9 +105,9 @@ class _PromiseFormScreenState extends State<PromiseFormScreen> {
       logError('Could not save promise', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

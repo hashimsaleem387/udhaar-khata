@@ -6,6 +6,7 @@ import '../models/app_settings.dart';
 import '../services/auth_service.dart';
 import '../services/screen_security.dart';
 import '../services/settings_controller.dart';
+import '../widgets/save_settings.dart';
 
 /// Settings for hiding amounts, the app lock and the screenshot block.
 /// (Later this becomes one section of the full Settings screen.)
@@ -38,7 +39,7 @@ class PrivacySettingsScreen extends StatelessWidget {
                 ),
                 value: s.hideAmountsByDefault,
                 onChanged: (on) =>
-                    controller.update(s.copyWith(hideAmountsByDefault: on)),
+                    saveSettings(context, s.copyWith(hideAmountsByDefault: on)),
               ),
               // A full-width box (not squeezed at the end of a row), so it
               // fits with big text too.
@@ -53,7 +54,8 @@ class PrivacySettingsScreen extends StatelessWidget {
                       ? s.autoHideSeconds
                       : null,
                   onChanged: s.hideAmountsByDefault
-                      ? (seconds) => controller.update(
+                      ? (seconds) => saveSettings(
+                          context,
                           s.copyWith(autoHideSeconds: seconds),
                         )
                       : null,
@@ -109,8 +111,10 @@ class PrivacySettingsScreen extends StatelessWidget {
                 ),
                 value: s.blockScreenshots,
                 onChanged: ScreenSecurity.isSupported
-                    ? (on) =>
-                          controller.update(s.copyWith(blockScreenshots: on))
+                    ? (on) => saveSettings(
+                        context,
+                        s.copyWith(blockScreenshots: on),
+                      )
                     : null,
               ),
             ],
@@ -143,7 +147,7 @@ class PrivacySettingsScreen extends StatelessWidget {
       return;
     }
     if (!await auth.authenticate('Confirm it is you')) return;
-    await SettingsController.instance.update(change(on));
+    if (context.mounted) await saveSettings(context, change(on));
   }
 }
 

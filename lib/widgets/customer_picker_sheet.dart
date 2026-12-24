@@ -13,6 +13,7 @@ import '../services/customer_directory.dart';
 import '../services/quick_amount.dart';
 import 'customer_avatar.dart';
 import 'search_field.dart';
+import 'load_failed.dart';
 
 /// Opens a list of customers with a search box; returns the one you tap,
 /// or null if you close it. With `recentFirst`, the customers with the
@@ -58,6 +59,7 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
   List<Customer> _customers = [];
   String _query = '';
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -73,10 +75,15 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
       setState(() {
         _customers = widget.recentFirst ? sortRecentFirst(all) : all;
         _loading = false;
+        _failed = false;
       });
     } catch (error, stack) {
       logError('Could not load customers', error, stack);
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -137,9 +144,15 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : ListView.builder(
-                    itemCount: top.length + shown.length,
+                    itemCount: top.length + shown.length + (_failed ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (index < top.length) return top[index];
+                      if (_failed) {
+                        return LoadFailed(
+                          title: 'Could not load customers',
+                          onRetry: _load,
+                        );
+                      }
                       final Customer c = shown[index - top.length];
                       final String? phone = c.phone;
                       return ListTile(

@@ -11,6 +11,8 @@ import '../services/customer_directory.dart';
 import '../services/settings_controller.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/search_field.dart';
+import '../core/utils/save_problem.dart';
+import '../widgets/load_failed.dart';
 
 /// What to do with one setting for all the chosen customers.
 enum _Change { keep, shopDefault, set }
@@ -32,6 +34,7 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
   final Set<int> _selected = {};
   String _query = '';
   bool _loading = true;
+  bool _failed = false;
   bool _saving = false;
 
   _Change _daysChange = _Change.keep;
@@ -61,10 +64,15 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
       setState(() {
         _customers = all;
         _loading = false;
+        _failed = false;
       });
     } catch (error, stack) {
       logError('Could not load customers', error, stack);
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -123,9 +131,9 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
       logError('Could not update customers', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 
@@ -139,6 +147,8 @@ class _BulkDueSettingsScreenState extends State<BulkDueSettingsScreen> {
       appBar: AppBar(title: const Text('Due settings for many')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _failed
+          ? LoadFailed(title: 'Could not load customers', onRetry: _load)
           : ListView(
               children: [
                 _buildChanges(),

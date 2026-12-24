@@ -17,6 +17,7 @@ import '../services/settings_controller.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/customer_picker_sheet.dart';
 import '../widgets/reminder_permissions.dart';
+import '../core/utils/save_problem.dart';
 
 /// One custom reminder: pick a customer, start from a template or write
 /// your own words, then send it now or at a time you choose. A planned
@@ -174,9 +175,7 @@ class _NewReminderScreenState extends State<NewReminderScreen> {
       logError('Could not save reminder', error, stack);
       if (!mounted) return;
       setState(() => _busy = false);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

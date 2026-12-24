@@ -7,6 +7,7 @@ import '../core/utils/pakistani_phone.dart';
 import '../data/customer_repository.dart';
 import '../models/customer.dart';
 import '../widgets/confirm_dialog.dart';
+import '../core/utils/save_problem.dart';
 
 /// One form used for BOTH adding and editing a customer.
 ///
@@ -120,9 +121,9 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
       logError('Could not save customer', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

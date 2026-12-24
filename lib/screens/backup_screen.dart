@@ -22,6 +22,8 @@ import '../services/settings_controller.dart';
 import '../services/sync/shop_sync.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/khata_compare_table.dart';
+import '../widgets/save_settings.dart';
+import '../core/utils/save_problem.dart';
 
 /// Backup and restore.
 /// - Back up: every customer, entry, promise, reminder and setting goes
@@ -75,7 +77,11 @@ class _BackupScreenState extends State<BackupScreen> {
       }
     } catch (error, stack) {
       logError('Backup failed', error, stack);
-      if (mounted) _show('Could not make the backup. Please try again.');
+      if (mounted) {
+        _show(
+          saveProblem(error, 'Could not make the backup. Please try again.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -132,7 +138,12 @@ class _BackupScreenState extends State<BackupScreen> {
     } catch (error, stack) {
       logError('Restore failed', error, stack);
       if (mounted) {
-        _show('Could not restore. Nothing was changed on this phone.');
+        _show(
+          saveProblem(
+            error,
+            'Could not restore. Nothing was changed on this phone.',
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -257,7 +268,8 @@ class _BackupScreenState extends State<BackupScreen> {
                         ],
                         onChanged: (days) {
                           if (days == null) return;
-                          SettingsController.instance.update(
+                          saveSettings(
+                            context,
                             s.copyWith(backupReminderDays: days),
                           );
                         },

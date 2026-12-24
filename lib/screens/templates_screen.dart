@@ -8,6 +8,7 @@ import '../data/template_repository.dart';
 import '../models/reminder_template.dart';
 import '../widgets/empty_state.dart';
 import 'template_form_screen.dart';
+import '../widgets/load_failed.dart';
 
 /// Template manager: every reminder message template, to add, edit or
 /// delete. The app's own templates can be edited too.
@@ -21,6 +22,7 @@ class TemplatesScreen extends StatefulWidget {
 class _TemplatesScreenState extends State<TemplatesScreen> {
   List<ReminderTemplate> _templates = [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -43,10 +45,15 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
       setState(() {
         _templates = templates;
         _loading = false;
+        _failed = false;
       });
     } catch (error, stack) {
       logError('Could not load templates', error, stack);
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -70,6 +77,8 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _failed
+          ? LoadFailed(title: 'Could not load the templates', onRetry: _load)
           : _templates.isEmpty
           ? const EmptyState(
               icon: Icons.message_outlined,

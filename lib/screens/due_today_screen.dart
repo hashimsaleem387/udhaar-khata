@@ -12,6 +12,9 @@ import '../services/reminder_delivery.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/reminder_tile.dart';
 import 'send_queue_screen.dart';
+import '../widgets/try_or_tell.dart';
+import '../core/utils/save_problem.dart';
+import '../widgets/load_failed.dart';
 
 /// "Due today": the reminders waiting for you to press Send. That is
 /// today's automatic reminders (before due, due date, overdue), plus any
@@ -86,10 +89,21 @@ class _DueTodayScreenState extends State<DueTodayScreen> {
 
   Future<void> _sendOne(ReminderItem item) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    if (!await sendSavedReminder(item.reminder, item.customer)) {
+    try {
+      if (await sendSavedReminder(item.reminder, item.customer)) return;
       messenger.showSnackBar(
         SnackBar(
           content: Text('Could not open ${item.reminder.channel.label}.'),
+        ),
+      );
+    } catch (error, stack) {
+      // No Retry: the message may already be open in WhatsApp.
+      logError('Could not note the reminder', error, stack);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            saveProblem(error, 'Could not note this reminder as sent.'),
+          ),
         ),
       );
     }
@@ -121,11 +135,7 @@ class _DueTodayScreenState extends State<DueTodayScreen> {
   Widget _buildBody() {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_failed) {
-      return const EmptyState(
-        icon: Icons.error_outline,
-        title: 'Could not load reminders',
-        message: 'Go back and try again.',
-      );
+      return LoadFailed(title: 'Could not load reminders', onRetry: _load);
     }
     if (_items.isEmpty) {
       return const EmptyState(
@@ -165,8 +175,12 @@ class _DueTodayScreenState extends State<DueTodayScreen> {
                 IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: 'Skip',
-                  onPressed: () =>
-                      ReminderRepository.instance.markSkipped(item.reminder),
+                  onPressed: () => tryOrTell(
+                    ScaffoldMessenger.of(context),
+                    () =>
+                        ReminderRepository.instance.markSkipped(item.reminder),
+                    problem: 'Could not skip. Please try again.',
+                  ),
                 ),
               ],
             ),

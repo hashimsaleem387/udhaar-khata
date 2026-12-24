@@ -13,6 +13,8 @@ import 'reminder_rules_screen.dart';
 import 'shop_details_screen.dart';
 import 'shop_sync_screen.dart';
 import 'templates_screen.dart';
+import '../widgets/save_settings.dart';
+import '../widgets/try_or_tell.dart';
 
 /// The Settings tab: shop details, due dates and reminder rules, message
 /// templates, privacy & security, and backup & restore.
@@ -85,9 +87,16 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Privacy policy'),
             subtitle: const Text('What the app keeps, and how to delete it'),
             trailing: const Icon(Icons.open_in_new),
-            onTap: () => launchUrl(
-              Uri.parse(AppConfig.privacyPolicyUrl),
-              mode: LaunchMode.externalApplication,
+            onTap: () => tryOrTell(
+              ScaffoldMessenger.of(context),
+              () async {
+                final bool opened = await launchUrl(
+                  Uri.parse(AppConfig.privacyPolicyUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+                if (!opened) throw StateError('No browser opened');
+              },
+              problem: 'Could not open the page. Check the internet.',
             ),
           ),
           const Divider(),
@@ -142,7 +151,8 @@ class _LookPicker extends StatelessWidget {
               ],
               selected: {controller.settings.theme},
               showSelectedIcon: false,
-              onSelectionChanged: (s) => controller.update(
+              onSelectionChanged: (s) => saveSettings(
+                context,
                 controller.settings.copyWith(theme: s.first),
               ),
             ),

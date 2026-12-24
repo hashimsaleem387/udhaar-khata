@@ -41,6 +41,9 @@ import 'customer_settings_screen.dart';
 import 'entry_form_screen.dart';
 import 'promise_form_screen.dart';
 import 'reminder_history_screen.dart';
+import '../widgets/try_or_tell.dart';
+import '../core/utils/save_problem.dart';
+import '../widgets/load_failed.dart';
 
 /// One customer's khata (ledger):
 /// - header: name, phone, status, balance behind the eye, how long the
@@ -208,14 +211,17 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen>
     );
     if (!confirmed) return;
 
-    await CustomerRepository.instance.archiveCustomer(_customer.id!);
     if (!mounted) return;
     // The SnackBar belongs to the whole app, so it stays visible on the
     // list after we go back.
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('${_customer.name} archived')));
-    Navigator.pop(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await tryOrTell(messenger, () async {
+      await CustomerRepository.instance.archiveCustomer(_customer.id!);
+      messenger.showSnackBar(
+        SnackBar(content: Text('${_customer.name} archived')),
+      );
+      if (mounted) Navigator.pop(context);
+    }, problem: 'Could not archive. Nothing was changed.');
   }
 
   /// Brings an archived customer back into the lists.
@@ -239,7 +245,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen>
       HapticFeedback.mediumImpact();
       await _loadData();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             'Written off'
@@ -250,32 +257,34 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen>
           persist: false,
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () async {
+            onPressed: () => tryOrTell(messenger, () async {
               await LedgerRepository.instance.deleteEntry(
                 entry.withId(id),
                 reason: 'Undo bad debt',
               );
               await _loadData();
-            },
+            }, problem: 'Could not undo. The write-off is still there.'),
           ),
         ),
       );
     } catch (error, stack) {
       logError('Could not write off', error, stack);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 
   Future<void> _restore() async {
-    await CustomerRepository.instance.unarchiveCustomer(_customer.id!);
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('${_customer.name} restored')));
-    await _loadData();
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await tryOrTell(messenger, () async {
+      await CustomerRepository.instance.unarchiveCustomer(_customer.id!);
+      messenger.showSnackBar(
+        SnackBar(content: Text('${_customer.name} restored')),
+      );
+      await _loadData();
+    }, problem: 'Could not restore. Nothing was changed.');
   }
 
   /// Opens the udhaar/payment form for a new entry.
@@ -328,9 +337,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen>
         confirmText: 'Cancel promise',
         isDanger: true,
       );
-      if (!confirmed) return;
-      await PromiseRepository.instance.cancel(promise);
-      await _loadData();
+      if (!confirmed || !mounted) return;
+      await tryOrTell(
+        ScaffoldMessenger.of(context),
+        () async {
+          await PromiseRepository.instance.cancel(promise);
+          await _loadData();
+        },
+        problem: 'Could not cancel the promise. It is still there.',
+      );
     }
   }
 
@@ -365,27 +380,29 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen>
       confirmText: 'Delete',
       isDanger: true,
     );
-    if (reason == null) return; // Cancelled.
+    if (reason == null || !mounted) return; // Cancelled.
 
     final LedgerRepository repo = LedgerRepository.instance;
-    await repo.deleteEntry(entry, reason: reason.isEmpty ? null : reason);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Entry deleted'),
-        // Closes by itself after a few seconds (with Undo it would
-        // otherwise stay until tapped).
-        persist: false,
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () async {
-            await repo.restoreEntry(entry);
-            await _loadData();
-          },
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    await tryOrTell(messenger, () async {
+      await repo.deleteEntry(entry, reason: reason.isEmpty ? null : reason);
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Entry deleted'),
+          // Closes by itself after a few seconds (with Undo it would
+          // otherwise stay until tapped).
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => tryOrTell(messenger, () async {
+              await repo.restoreEntry(entry);
+              await _loadData();
+            }, problem: 'Could not undo. The entry is still deleted.'),
+          ),
         ),
-      ),
-    );
-    await _loadData();
+      );
+      await _loadData();
+    }, problem: 'Could not delete. The entry is still there.');
   }
 
   @override
@@ -749,11 +766,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen>
     }
     if (_loadFailed) {
       return message(
-        const EmptyState(
-          icon: Icons.error_outline,
-          title: 'Could not load history',
-          message: 'Go back and open this customer again.',
-        ),
+        LoadFailed(title: 'Could not load history', onRetry: _loadData),
       );
     }
     if (_timeline.isEmpty) {

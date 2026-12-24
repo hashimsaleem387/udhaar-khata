@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/notification_service.dart';
 import 'confirm_dialog.dart';
+import '../core/utils/safe_log.dart';
 
 /// Asked at most once per app run, so you aren't nagged on every save.
 bool _askedExactAlarms = false;
@@ -14,6 +15,15 @@ bool _askedExactAlarms = false;
 /// Never blocks saving: it only asks.
 Future<void> ensureReminderPermissions(BuildContext context) async {
   if (!NotificationService.isSupported) return;
+  try {
+    await _askPermissions(context);
+  } catch (error, stack) {
+    // The udhaar or promise matters more than its reminder: carry on.
+    logError('Could not ask for the reminder permission', error, stack);
+  }
+}
+
+Future<void> _askPermissions(BuildContext context) async {
   final NotificationService service = NotificationService.instance;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 

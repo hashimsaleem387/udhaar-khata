@@ -12,6 +12,8 @@ import '../services/reminder_messages.dart';
 import '../services/settings_controller.dart';
 import '../services/template_renderer.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/try_or_tell.dart';
+import '../core/utils/save_problem.dart';
 
 /// Add or edit one reminder template. Tap a {placeholder} chip to put it
 /// where the cursor is; the preview below shows the message for a sample
@@ -88,9 +90,9 @@ class _TemplateFormScreenState extends State<TemplateFormScreen> {
       logError('Could not save template', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 
@@ -105,8 +107,14 @@ class _TemplateFormScreenState extends State<TemplateFormScreen> {
       isDanger: true,
     );
     if (!sure || !mounted) return;
-    await TemplateRepository.instance.deleteTemplate(widget.template!.id!);
-    if (mounted) Navigator.pop(context);
+    await tryOrTell(
+      ScaffoldMessenger.of(context),
+      () async {
+        await TemplateRepository.instance.deleteTemplate(widget.template!.id!);
+        if (mounted) Navigator.pop(context);
+      },
+      problem: 'Could not delete. The template is still there.',
+    );
   }
 
   @override

@@ -8,6 +8,7 @@ import '../core/utils/pakistani_phone.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import '../services/sync/shop_sync.dart';
+import '../core/utils/save_problem.dart';
 
 /// Your shop's name, phone and payment details. They fill the
 /// {shop_name}, {shop_phone} and {payment_info} parts of reminders.
@@ -70,9 +71,9 @@ class _ShopDetailsScreenState extends State<ShopDetailsScreen> {
       logError('Could not save shop details', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

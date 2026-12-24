@@ -27,6 +27,7 @@ import '../widgets/sync_status_icon.dart';
 import 'backup_screen.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
+import '../widgets/load_failed.dart';
 
 /// The first screen:
 /// - "Total Udhaar Outstanding" (hidden behind the eye) and the overdue part
@@ -303,11 +304,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (_loadFailed) {
       return message(
-        const EmptyState(
-          icon: Icons.error_outline,
-          title: 'Could not load customers',
-          message: 'Close the app and open it again.',
-        ),
+        LoadFailed(title: 'Could not load customers', onRetry: _loadCustomers),
       );
     }
     if (_customers.isEmpty) {

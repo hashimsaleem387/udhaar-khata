@@ -12,6 +12,7 @@ import '../models/customer.dart';
 import '../models/message_language.dart';
 import '../models/reminder_channel.dart';
 import '../services/settings_controller.dart';
+import '../core/utils/save_problem.dart';
 
 /// Udhaar rules for ONE customer:
 /// - days to pay (empty = the shop's default)
@@ -109,9 +110,9 @@ class _CustomerSettingsScreenState extends State<CustomerSettingsScreen> {
       logError('Could not save customer settings', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

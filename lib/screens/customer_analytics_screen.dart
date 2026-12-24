@@ -19,6 +19,8 @@ import '../widgets/privacy_eye_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
 import '../widgets/trust_badge.dart';
+import '../core/utils/save_problem.dart';
+import '../widgets/load_failed.dart';
 
 /// One customer's analytics: trust and loyalty scores with the reasons,
 /// their group, a suggested credit limit, and their payment numbers.
@@ -36,6 +38,7 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
   late Customer _customer;
   CustomerScores? _scores;
   bool _loading = true;
+  bool _failed = false;
 
   /// True once the credit limit was changed here, so the khata reloads.
   bool _changed = false;
@@ -60,10 +63,15 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
         if (fresh != null) _customer = fresh;
         _scores = scores;
         _loading = false;
+        _failed = false;
       });
     } catch (error, stack) {
       logError('Could not load customer analytics', error, stack);
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -88,9 +96,9 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
     } catch (error, stack) {
       logError('Could not save the limit', error, stack);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 
@@ -154,6 +162,9 @@ class _CustomerAnalyticsScreenState extends State<CustomerAnalyticsScreen> {
 
   Widget _buildBody() {
     if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_failed) {
+      return LoadFailed(title: 'Could not load the scores', onRetry: _load);
+    }
     final CustomerScores? scores = _scores;
     if (scores == null) {
       return const EmptyState(

@@ -253,41 +253,45 @@ void main() {
     await upgraded.close();
   });
 
-  test('upgrade from version 5 gives every row a uid and a first version',
-      () async {
-    final AppDatabase current = openAppDb('v5.db');
-    final int id = await CustomerRepository(
-      current,
-    ).insertCustomer(Customer(name: 'Bilal', createdAt: DateTime(2026, 12, 1)));
-    await LedgerRepository(current).addEntry(
-      LedgerEntry(
-        customerId: id,
-        type: EntryType.creditGiven,
-        amountPaisa: 50000,
-        createdAt: DateTime(2026, 12, 2, 10),
-      ),
-    );
-    final Database raw = await current.database;
-    await _removeVersion6(raw);
-    await raw.setVersion(5);
-    await current.close();
+  test(
+    'upgrade from version 5 gives every row a uid and a first version',
+    () async {
+      final AppDatabase current = openAppDb('v5.db');
+      final int id = await CustomerRepository(current).insertCustomer(
+        Customer(name: 'Bilal', createdAt: DateTime(2026, 12, 1)),
+      );
+      await LedgerRepository(current).addEntry(
+        LedgerEntry(
+          customerId: id,
+          type: EntryType.creditGiven,
+          amountPaisa: 50000,
+          createdAt: DateTime(2026, 12, 2, 10),
+        ),
+      );
+      final Database raw = await current.database;
+      await _removeVersion6(raw);
+      await raw.setVersion(5);
+      await current.close();
 
-    final AppDatabase upgraded = openAppDb('v5.db');
-    final Database db = await upgraded.database;
-    expect(await db.getVersion(), schemaVersion);
-    final Map<String, Object?> entry = (await db.query('ledger_entries')).single;
-    expect(entry['uid'], isNotNull);
-    expect((await db.query('customers')).single['uid'], isNotNull);
-    expect((await db.query('customers')).single['balance_paisa'], 50000);
+      final AppDatabase upgraded = openAppDb('v5.db');
+      final Database db = await upgraded.database;
+      expect(await db.getVersion(), schemaVersion);
+      final Map<String, Object?> entry = (await db.query(
+        'ledger_entries',
+      )).single;
+      expect(entry['uid'], isNotNull);
+      expect((await db.query('customers')).single['uid'], isNotNull);
+      expect((await db.query('customers')).single['balance_paisa'], 50000);
 
-    // The first sync run turns the old entry into its first version.
-    await SyncStore(upgraded).drainOutbox(inShop: false);
-    final List<Map<String, Object?>> versions = await db.query(
-      'entry_versions',
-    );
-    expect(versions.single['entry_uid'], entry['uid']);
-    await upgraded.close();
-  });
+      // The first sync run turns the old entry into its first version.
+      await SyncStore(upgraded).drainOutbox(inShop: false);
+      final List<Map<String, Object?>> versions = await db.query(
+        'entry_versions',
+      );
+      expect(versions.single['entry_uid'], entry['uid']);
+      await upgraded.close();
+    },
+  );
 
   test('upgrade from version 4 adds rule keys, one per rule', () async {
     // A version 4 database (Phase 5) with one planned reminder.

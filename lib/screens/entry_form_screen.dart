@@ -21,6 +21,7 @@ import '../widgets/promise_picker.dart';
 import '../widgets/reason_dialog.dart';
 import '../widgets/reminder_permissions.dart';
 import '../widgets/saved_check.dart';
+import '../core/utils/save_problem.dart';
 
 /// How the udhaar amount is entered.
 enum EntryMode {
@@ -250,7 +251,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
       saved = await _askAndSave(amountPaisa, items, note);
     } catch (error, stack) {
       logError('Could not save entry', error, stack);
-      if (mounted) _showMessage('Could not save. Please try again.');
+      if (mounted) _showMessage(saveProblem(error));
     } finally {
       // Not saved (cancelled, or a problem): everything typed is still
       // here, and Save works again.

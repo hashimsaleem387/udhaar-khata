@@ -28,6 +28,8 @@ import '../widgets/bulk_customer_tile.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
 import 'send_queue_screen.dart';
+import '../core/utils/save_problem.dart';
+import '../widgets/load_failed.dart';
 
 /// Bulk reminders: pick a list (e.g. "Overdue only"), untick anyone you
 /// don't want, choose the tone, language and WhatsApp/SMS, check each
@@ -57,6 +59,7 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
     graceDays: 1,
   );
   bool _loading = true;
+  bool _failed = false;
 
   // Your choices.
   BulkSource _source = BulkSource.overdue;
@@ -108,11 +111,16 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
         _templates = templates;
         _lastSent = lastSent;
         _loading = false;
+        _failed = false;
       });
       _selectAll();
     } catch (error, stack) {
       logError('Could not load bulk list', error, stack);
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -203,7 +211,11 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
       if (!mounted) return;
       setState(() => _starting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not start. Please try again.')),
+        SnackBar(
+          content: Text(
+            saveProblem(error, 'Could not start. Please try again.'),
+          ),
+        ),
       );
     }
   }
@@ -214,6 +226,12 @@ class _BulkReminderScreenState extends State<BulkReminderScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Bulk reminders')),
         body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_failed) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Bulk reminders')),
+        body: LoadFailed(title: 'Could not load customers', onRetry: _load),
       );
     }
     final List<Customer> candidates = _candidates;

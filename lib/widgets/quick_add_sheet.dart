@@ -16,6 +16,7 @@ import 'customer_picker_sheet.dart';
 import 'entry_helpers.dart';
 import 'masked_amount.dart';
 import 'saved_check.dart';
+import '../core/utils/save_problem.dart';
 
 /// Quick add, for a busy counter: pick a customer → tap an amount →
 /// Udhaar or Payment. Saved with today's date and the usual due date;
@@ -131,9 +132,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       logError('Quick add failed', error, stack);
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveProblem(error))));
     }
   }
 

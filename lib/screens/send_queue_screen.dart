@@ -11,6 +11,8 @@ import '../widgets/privacy_eye_button.dart';
 import '../widgets/customer_avatar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/masked_amount.dart';
+import '../core/utils/save_problem.dart';
+import '../core/utils/safe_log.dart';
 
 /// Sends reminders one person at a time ("send queue" mode).
 ///
@@ -53,7 +55,29 @@ class _SendQueueScreenState extends State<SendQueueScreen> {
       total: widget.total,
     );
     // Coming back from WhatsApp/SMS = that person was sent.
-    _lifecycle = AppLifecycleListener(onResume: _queue.onReturned);
+    _lifecycle = AppLifecycleListener(onResume: () => _do(_queue.onReturned));
+  }
+
+  /// If noting "sent" or "skipped" fails, say so; the same person stays
+  /// on the screen.
+  Future<void> _do(Future<void> Function() step) async {
+    if (!mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await step();
+    } catch (error, stack) {
+      logError('Send queue', error, stack);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            saveProblem(
+              error,
+              'Could not note this. If you already sent it, tap Skip.',
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -147,7 +171,7 @@ class _SendQueueScreenState extends State<SendQueueScreen> {
             ),
           ),
         ElevatedButton.icon(
-          onPressed: _queue.openCurrent,
+          onPressed: () => _do(_queue.openCurrent),
           icon: Icon(
             item.reminder.channel == ReminderChannel.sms
                 ? Icons.sms_outlined
@@ -165,7 +189,7 @@ class _SendQueueScreenState extends State<SendQueueScreen> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: _queue.skip,
+                onPressed: () => _do(_queue.skip),
                 child: const Text('Skip'),
               ),
             ),
